@@ -107,6 +107,20 @@ const css = `
 // ============================================================
 // MOCK DATA
 // ============================================================
+// ─── STREAM URLS ─────────────────────────────────────────────
+// Replace these with your actual Icecast mountpoint URLs.
+// Format for self-hosted Railway Icecast: http://your-icecast.up.railway.app/hiphop
+// Format for Zeno.fm:  https://stream.zeno.fm/YOUR_STREAM_ID
+// Format for Shoutcast: http://your-host:PORT/stream
+const STREAM_URLS = {
+  1: null, // VNC Hot 97      — replace with your Hip-Hop/R&B stream URL
+  2: null, // VNC Trap City   — replace with your Trap stream URL
+  3: null, // VNC R&B Vibes   — replace with your R&B/Soul stream URL
+  4: null, // VNC Gospel Hour — replace with your Gospel stream URL
+  5: null, // VNC Reggae Wave — replace with your Reggae stream URL
+  6: null, // VNC Old School  — replace with your Classic Hip-Hop stream URL
+};
+
 const STATIONS = [
   { id:1, name:"VNC Hot 97", genre:"Hip-Hop / R&B", freq:"97.3 FM", color:"red", listeners:2847, city:"Atlanta, GA", live:true, fm:true, desc:"The hottest hits from the A", dj:"DJ Stackz" },
   { id:2, name:"VNC Trap City", genre:"Trap / Street", freq:"Online", color:"amber", listeners:1203, city:"Houston, TX", live:true, fm:false, desc:"Pure trap, all day every day", dj:"Lil Trap God" },
@@ -488,102 +502,6 @@ function Analytics() {
   );
 }
 
-// Tracks, spin logging and the Royalty Vault export (format "royaltyvault.v1").
-function RoyaltyVaultPanel({ notify, adminCreds }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const monthStart = today.slice(0, 8) + "01";
-  const [tracks, setTracks] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [track, setTrack] = useState({ artistName: "Vincithe1", title: "", isrc: "" });
-  const [spin, setSpin] = useState({ trackId: "", station: "", adRevenue: "", streamRevenue: "" });
-  const [rep, setRep] = useState({ artistName: "Vincithe1", from: monthStart, to: today });
-  const [last, setLast] = useState(null);
-
-  const call = async (path, body) => {
-    const res = await fetch(path, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, adminUser: adminCreds?.user, adminPass: adminCreds?.pass }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-    return data;
-  };
-  const loadTracks = async () => {
-    try { const d = await call("/api/tracks/list", {}); setTracks(d.tracks); } catch (e) { notify(e.message); }
-  };
-  useEffect(() => { loadTracks(); }, []);
-
-  const addTrack = async () => {
-    if (!track.title.trim()) { notify("Enter a track title"); return; }
-    setBusy(true);
-    try { await call("/api/tracks", track); notify("Track added"); setTrack({ ...track, title: "", isrc: "" }); loadTracks(); }
-    catch (e) { notify(e.message); } finally { setBusy(false); }
-  };
-  const logSpin = async () => {
-    if (!spin.trackId || !spin.station.trim()) { notify("Pick a track and enter the station"); return; }
-    setBusy(true);
-    try { await call("/api/spins", spin); notify("Spin logged"); setSpin({ ...spin, adRevenue: "", streamRevenue: "" }); }
-    catch (e) { notify(e.message); } finally { setBusy(false); }
-  };
-  const exportReport = async () => {
-    setBusy(true);
-    try {
-      const report = await call("/api/royalty-report", rep);
-      setLast(report);
-      const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `vnc-radio-royalties-${rep.artistName.replace(/\W+/g, "-").toLowerCase()}-${rep.from}-to-${rep.to}.json`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      notify(`Report ready: ${report.totals.units} spins, $${report.totals.amount.toFixed(2)}`);
-    } catch (e) { notify(e.message); } finally { setBusy(false); }
-  };
-
-  return (
-    <div className="card mb16">
-      <div className="section-title">ROYALTY VAULT EXPORT</div>
-      <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>
-        Log tracks and spins, then download a report and import it in Royalty Vault (Ledger → Connections).
-      </div>
-      <div className="grid2">
-        <div>
-          <label>Add track</label>
-          <input placeholder="Artist" value={track.artistName} onChange={e => setTrack({ ...track, artistName: e.target.value })}/>
-          <input className="mt8" placeholder="Title" value={track.title} onChange={e => setTrack({ ...track, title: e.target.value })}/>
-          <input className="mt8" placeholder="ISRC (e.g. QZNMY2679713)" value={track.isrc} onChange={e => setTrack({ ...track, isrc: e.target.value })}/>
-          <button className="btn btn-ghost btn-sm mt8" disabled={busy} onClick={addTrack}>Add track</button>
-        </div>
-        <div>
-          <label>Log a spin</label>
-          <select value={spin.trackId} onChange={e => setSpin({ ...spin, trackId: e.target.value })}>
-            <option value="">Choose track…</option>
-            {tracks.map(t => <option key={t.id} value={t.id}>{t.artist_name} · {t.title}</option>)}
-          </select>
-          <input className="mt8" placeholder="Station (e.g. VNC Hot 97)" value={spin.station} onChange={e => setSpin({ ...spin, station: e.target.value })}/>
-          <div className="flex gap8 mt8">
-            <input type="number" step="0.01" placeholder="Ad rev $" value={spin.adRevenue} onChange={e => setSpin({ ...spin, adRevenue: e.target.value })}/>
-            <input type="number" step="0.01" placeholder="Stream rev $" value={spin.streamRevenue} onChange={e => setSpin({ ...spin, streamRevenue: e.target.value })}/>
-          </div>
-          <button className="btn btn-ghost btn-sm mt8" disabled={busy} onClick={logSpin}>Log spin</button>
-        </div>
-      </div>
-      <div className="mt16">
-        <label>Export royalty report</label>
-        <div className="flex gap8 wrap">
-          <input style={{ flex:"1 1 140px" }} placeholder="Artist" value={rep.artistName} onChange={e => setRep({ ...rep, artistName: e.target.value })}/>
-          <input style={{ flex:"1 1 130px" }} type="date" value={rep.from} onChange={e => setRep({ ...rep, from: e.target.value })}/>
-          <input style={{ flex:"1 1 130px" }} type="date" value={rep.to} onChange={e => setRep({ ...rep, to: e.target.value })}/>
-          <button className="btn btn-red" disabled={busy} onClick={exportReport}>Download for Royalty Vault</button>
-        </div>
-        {last && <div className="mono mt8" style={{ fontSize:12, color:T.chrome }}>
-          Last export: {last.lines.length} tracks · {last.totals.units} spins · ${last.totals.amount.toFixed(2)}
-        </div>}
-      </div>
-    </div>
-  );
-}
-
 function ArtistPortal({ notify, users, adminCreds, onRefreshUsers }) {
   const [showAdd, setShowAdd] = useState(false);
   const combinedArtists = [
@@ -675,7 +593,6 @@ function ArtistPortal({ notify, users, adminCreds, onRefreshUsers }) {
           ))}
         </div>
       )}
-      <RoyaltyVaultPanel notify={notify} adminCreds={adminCreds} />
       <div className="card">
         <div className="section-title">SOUNDOVAULT INTEGRATION</div>
         <div style={{ background:T.slateLight, borderRadius:8, padding:16, border:`1px solid ${T.brain}33` }}>
@@ -863,7 +780,70 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const [playing, setPlaying] = useState(null);
   const [showSub, setShowSub] = useState(false);
   const [filter, setFilter] = useState("all");
+  const [volume, setVolume] = useState(0.8);
+  const [streamError, setStreamError] = useState(null);
+  const [buffering, setBuffering] = useState(false);
+  const audioRef = useRef(null);
   const subscribed = currentUser?.subscribed || false;
+
+  // ── Audio engine ────────────────────────────────────────────
+  const playStation = useCallback((id) => {
+    const url = STREAM_URLS[id];
+    if (!url) {
+      notify("Stream coming soon — stay tuned! 📻");
+      return;
+    }
+    setStreamError(null);
+    setBuffering(true);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+    }
+    const audio = new Audio(url);
+    audio.volume = volume;
+    audioRef.current = audio;
+    audio.addEventListener("canplay", () => setBuffering(false));
+    audio.addEventListener("playing", () => { setBuffering(false); setPlaying(id); });
+    audio.addEventListener("error", () => {
+      setBuffering(false);
+      setStreamError(id);
+      setPlaying(null);
+      notify("Could not connect to stream. Check back soon.");
+    });
+    audio.addEventListener("waiting", () => setBuffering(true));
+    audio.addEventListener("stalled", () => setBuffering(true));
+    audio.play().catch(() => {
+      setBuffering(false);
+      setStreamError(id);
+      notify("Stream unavailable. Try another station.");
+    });
+    setPlaying(id);
+  }, [volume, notify]);
+
+  const stopAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+      audioRef.current = null;
+    }
+    setPlaying(null);
+    setBuffering(false);
+    setStreamError(null);
+  }, []);
+
+  const tuneIn = useCallback((id) => {
+    if (playing === id) { stopAudio(); return; }
+    playStation(id);
+    notify(`Tuned in to ${STATIONS.find(s=>s.id===id)?.name} 🎙️`);
+  }, [playing, playStation, stopAudio, notify]);
+
+  // Volume change applies to active stream
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
+  // Stop audio on unmount
+  useEffect(() => () => stopAudio(), []);
 
   const toggleFav = id => {
     setFavorites(prev => prev.includes(id)?prev.filter(f=>f!==id):[...prev,id]);
@@ -916,12 +896,25 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
 
       {playing && (
         <div style={{ background:`${T.acid}18`, borderBottom:`1px solid ${T.acid}33`, padding:"10px 20px" }}>
-          <div style={{ maxWidth:1100, margin:"0 auto", display:"flex", alignItems:"center", gap:16 }}>
-            <span className="tag tag-live pulse">● LIVE</span>
+          <div style={{ maxWidth:1100, margin:"0 auto", display:"flex", alignItems:"center", gap:16, flexWrap:"wrap" }}>
+            {buffering
+              ? <span className="tag tag-live pulse" style={{ background:`${T.brain}`, color:T.black }}>⟳ BUFFERING</span>
+              : <span className="tag tag-live pulse">● LIVE</span>
+            }
             <div style={{ fontWeight:700 }}>{STATIONS.find(s=>s.id===playing)?.name}</div>
-            <Waveform bars={16} height={20}/>
-            <div style={{ fontSize:12, color:T.chrome, marginLeft:"auto" }}>DJ: {STATIONS.find(s=>s.id===playing)?.dj}</div>
-            <button className="btn btn-ghost btn-sm" onClick={() => setPlaying(null)}>■ Stop</button>
+            {!buffering && <Waveform bars={16} height={20}/>}
+            <div style={{ fontSize:12, color:T.chrome }}>DJ: {STATIONS.find(s=>s.id===playing)?.dj}</div>
+            {/* Volume slider */}
+            <div className="flex gap8" style={{ marginLeft:"auto", alignItems:"center" }}>
+              <span style={{ fontSize:14 }}>{volume===0?"🔇":volume<0.4?"🔉":"🔊"}</span>
+              <input
+                type="range" min={0} max={1} step={0.02}
+                value={volume}
+                onChange={e => setVolume(parseFloat(e.target.value))}
+                style={{ width:80, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none" }}
+              />
+            </div>
+            <button className="btn btn-ghost btn-sm" onClick={stopAudio}>■ Stop</button>
           </div>
         </div>
       )}
@@ -941,7 +934,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
 
         <div className="grid3 mb24">
           {filtered.map(s => (
-            <div key={s.id} className={`station-card ${s.color} ${favorites.includes(s.id)?"favorited":""}`} onClick={() => { setPlaying(s.id); notify(`Now playing: ${s.name}`); }}>
+            <div key={s.id} className={`station-card ${s.color} ${favorites.includes(s.id)?"favorited":""}`} onClick={() => tuneIn(s.id)}>
               <div style={{ display:"flex", justifyContent:"space-between", marginBottom:12 }}>
                 <div>
                   <div className="bebas" style={{ fontSize:20, letterSpacing:2 }}>{s.name}</div>
@@ -958,8 +951,12 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
                 <div className="mono" style={{ fontSize:11, color:T.chrome }}>{s.listeners.toLocaleString()} listeners</div>
               </div>
               <div className="flex gap8" onClick={e=>e.stopPropagation()}>
-                <button className={`btn btn-sm ${playing===s.id?"btn-red":"btn-ghost"}`} style={{ flex:1 }} onClick={() => { setPlaying(playing===s.id?null:s.id); notify(playing===s.id?"Stopped":`Tuned in to ${s.name}`); }}>
-                  {playing===s.id?"■ Playing":"▶ Tune In"}
+                <button
+                  className={`btn btn-sm ${playing===s.id?"btn-red":"btn-ghost"}`}
+                  style={{ flex:1 }}
+                  onClick={() => tuneIn(s.id)}
+                >
+                  {playing===s.id && buffering ? "⟳ Loading…" : playing===s.id ? "■ Playing" : STREAM_URLS[s.id] ? "▶ Tune In" : "▶ Coming Soon"}
                 </button>
                 <button className={`btn btn-sm ${favorites.includes(s.id)?"btn-amber":"btn-ghost"}`} onClick={() => toggleFav(s.id)}>{favorites.includes(s.id)?"★":"☆"}</button>
                 <button className="btn btn-ghost btn-sm" onClick={() => notify(`Sharing ${s.name} — VNC watermark applied! 🎙️`)}>↗</button>
