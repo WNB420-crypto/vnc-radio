@@ -268,7 +268,90 @@ http.createServer(async (req, res) => {
     return;
   }
 
-  // ── 9. STATIC FILE SERVING ─────────────────────────────────────────────────
+  // ── 9. LOG A PLAY (called by Liquidsoap on_metadata) ──────────────────────
+  if (req.method === 'POST' && pathname === '/api/log-play') {
+    try {
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const { station, title, artist, duration_seconds } = await readBodyJson(req);
+      if (!station || !title) { jsonRes(res, 400, { error: 'station and title required' }); return; }
+      const { error } = await supabaseAdmin.from('play_logs').insert({
+        station,
+        title: title || 'Unknown',
+        artist: artist || 'Unknown',
+        played_at: new Date().toISOString(),
+        duration_seconds: duration_seconds || null,
+      });
+      if (error) throw new Error(error.message);
+      jsonRes(res, 200, { ok: true });
+    } catch (err) {
+      console.error('log-play error:', err.message);
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
+  // ── 10. PLAY REPORT (admin — ASCAP/BMI/SoundExchange CSV) ──────────────────
+  if (req.method === 'POST' && pathname === '/api/play-report') {
+    try {
+      const { adminUser, adminPass, year, month } = await readBodyJson(req);
+      if (adminUser !== ADMIN_USER || adminPass !== ADMIN_PASS) {
+        jsonRes(res, 401, { error: 'Unauthorized' }); return;
+      }
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+
+      // Build date range
+      const y = parseInt(year) || new Date().getFullYear();
+      const m = parseInt(month) || new Date().getMonth() + 1;
+      const start = new Date(y, m - 1, 1).toISOString();
+      const end   = new Date(y, m, 1).toISOString();
+
+      const { data: logs, error } = await supabaseAdmin
+        .from('play_logs')
+        .select('*')
+        .gte('played_at', start)
+        .lt('played_at', end)
+        .order('played_at', { ascending: true });
+
+      if (error) throw new Error(error.message);
+
+      // Aggregate plays per artist+title for licensing reports
+      const agg = {};
+      (logs || []).forEach(row => {
+        const key = `${row.artist}|||${row.title}`;
+        if (!agg[key]) agg[key] = { artist: row.artist, title: row.title, play_count: 0, stations: new Set() };
+        agg[key].play_count++;
+        agg[key].stations.add(row.station);
+      });
+
+      const summary = Object.values(agg).map(r => ({
+        artist: r.artist,
+        title: r.title,
+        play_count: r.play_count,
+        stations: [...r.stations].join(', '),
+      })).sort((a, b) => b.play_count - a.play_count);
+
+      // Also build CSV for export
+      const csvRows = ['Artist,Title,Plays,Stations'];
+      summary.forEach(r => {
+        csvRows.push(`"${r.artist}","${r.title}",${r.play_count},"${r.stations}"`);
+      });
+      const csv = csvRows.join('\n');
+
+      jsonRes(res, 200, {
+        period: `${y}-${String(m).padStart(2,'0')}`,
+        total_plays: (logs || []).length,
+        unique_tracks: summary.length,
+        summary,
+        csv,
+      });
+    } catch (err) {
+      console.error('play-report error:', err.message);
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
+  // ── 11. STATIC FILE SERVING ─────────────────────────────────────────────────
   let filePath = path.join(DIST, pathname === '/' ? 'index.html' : pathname);
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST, 'index.html');
