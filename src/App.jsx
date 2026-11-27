@@ -112,13 +112,17 @@ const css = `
 // Format for self-hosted Railway Icecast: http://your-icecast.up.railway.app/hiphop
 // Format for Zeno.fm:  https://stream.zeno.fm/YOUR_STREAM_ID
 // Format for Shoutcast: http://your-host:PORT/stream
+// Icecast server: https://vnc-icecast-production.up.railway.app
+// Source password (for BUTT/Liquidsoap): vnc_source_2024
+// Admin panel: https://vnc-icecast-production.up.railway.app/admin (admin / vnc_admin_2024)
+// Each mountpoint must be created by connecting a source (e.g. BUTT) on that path
 const STREAM_URLS = {
-  1: null, // VNC Hot 97      — replace with your Hip-Hop/R&B stream URL
-  2: null, // VNC Trap City   — replace with your Trap stream URL
-  3: null, // VNC R&B Vibes   — replace with your R&B/Soul stream URL
-  4: null, // VNC Gospel Hour — replace with your Gospel stream URL
-  5: null, // VNC Reggae Wave — replace with your Reggae stream URL
-  6: null, // VNC Old School  — replace with your Classic Hip-Hop stream URL
+  1: "https://vnc-icecast-production.up.railway.app/hiphop",   // VNC Hot 97
+  2: "https://vnc-icecast-production.up.railway.app/trap",     // VNC Trap City
+  3: "https://vnc-icecast-production.up.railway.app/rnb",      // VNC R&B Vibes
+  4: "https://vnc-icecast-production.up.railway.app/gospel",   // VNC Gospel Hour
+  5: "https://vnc-icecast-production.up.railway.app/reggae",   // VNC Reggae Wave
+  6: "https://vnc-icecast-production.up.railway.app/oldschool",// VNC Old School
 };
 
 const STATIONS = [
