@@ -1584,8 +1584,8 @@ export default function App() {
           email: data.email,
         }),
       });
-    } catch {
-      // Non-fatal — auth account exists, profile can be created later
+    } catch (err) {
+      console.error('[register-artist-profile] failed:', err);
     }
     const profile = { id: userId, artist_name: data.artistName, name: data.name || data.artistName, genre: data.genre, label: data.label || "Independent", status: "pending", email: data.email };
     setCurrentUser({ ...profile });
