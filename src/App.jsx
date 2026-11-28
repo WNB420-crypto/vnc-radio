@@ -689,12 +689,22 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const [volume, setVolume] = useState(0.8);
   const [installPrompt, setInstallPrompt] = useState(null);  // PWA install
   const [showInstallBanner, setShowInstallBanner] = useState(false);
+  const [showIosTip, setShowIosTip] = useState(false);
 
-  // ── PWA install prompt ───────────────────────────────────────
+  // ── PWA install prompt (Android / Desktop Chrome) ────────────
   useEffect(() => {
     const handler = e => { e.preventDefault(); setInstallPrompt(e); setShowInstallBanner(true); };
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  // ── iOS "Add to Home Screen" tip ─────────────────────────────
+  useEffect(() => {
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    let dismissed = false;
+    try { dismissed = !!localStorage.getItem('vnc-ios-tip'); } catch {}
+    if (isIOS && !isStandalone && !dismissed) setShowIosTip(true);
   }, []);
   const [buffering, setBuffering] = useState(false);
   // Playlist state
@@ -894,16 +904,11 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
         </div>
       )}
 
-      {/* ── iOS Add to Home Screen tip (shown once, only on iOS Safari) ── */}
-      {!showInstallBanner && (() => {
-        const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-        const dismissed = (() => { try { return localStorage.getItem('vnc-ios-tip'); } catch { return false; } })();
-        return isIOS && !isStandalone && !dismissed;
-      })() && (
-        <div style={{ background:`${T.acid}15`, borderBottom:`1px solid ${T.acid}44`, padding:"10px 20px", display:"flex", alignItems:"center", justifyContent:"center", gap:12, flexWrap:"wrap" }}>
-          <span style={{ fontSize:12 }}>📲 Tap <strong>Share ↑</strong> → <strong>Add to Home Screen</strong> to install VNC Radio and keep music playing</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => { try { localStorage.setItem('vnc-ios-tip','1'); } catch {} setShowInstallBanner(false); }}>Got it</button>
+      {/* ── iOS Add to Home Screen tip ── */}
+      {showIosTip && (
+        <div style={{ background:`${T.acid}15`, borderBottom:`1px solid ${T.acid}44`, padding:"12px 20px", display:"flex", alignItems:"center", justifyContent:"center", gap:12, flexWrap:"wrap" }}>
+          <span style={{ fontSize:13 }}>📲 Tap <strong>Share ↑</strong> → <strong>"Add to Home Screen"</strong> to install VNC Radio and keep music playing</span>
+          <button className="btn btn-ghost btn-sm" onClick={() => { try { localStorage.setItem('vnc-ios-tip','1'); } catch {} setShowIosTip(false); }}>Got it ✓</button>
         </div>
       )}
 
