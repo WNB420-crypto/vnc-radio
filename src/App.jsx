@@ -765,7 +765,8 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
       old.onerror = null;
       old.pause();
       old.src = "";
-      // Remove any lingering addEventListener listeners by cloning (safest teardown)
+      // load() here is safe — a new Audio immediately takes the session over,
+      // so iOS never hands control back to Apple Music
       try { old.load(); } catch {}
     }
     const audio = new Audio(track.url);
@@ -835,7 +836,8 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
         dead.onerror = null;
         dead.pause();
         dead.src = "";
-        try { dead.load(); } catch {}
+        // NOTE: do NOT call dead.load() — that releases the iOS audio session
+        // and hands control back to Apple Music / Spotify
       }
       setPlaying(null);
       setNowPlaying(null);
@@ -914,7 +916,8 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
       dead.onerror = null;
       dead.pause();
       dead.src = "";
-      try { dead.load(); } catch {}
+      // NOTE: intentionally skip dead.load() — calling it releases the iOS
+      // audio session and signals other apps (Apple Music, Spotify) to resume
     }
     setPlaying(null);
     setNowPlaying(null);
@@ -2473,7 +2476,7 @@ export default function App() {
                 dead.onerror = null;
                 dead.pause();
                 dead.src = "";
-                try { dead.load(); } catch {}
+                // skip dead.load() — releases iOS audio session → Apple Music resumes
               }
               setPlayerState(ps => ({ ...ps, playing:null, nowPlaying:null, buffering:false, playlist:[] }));
             }}
