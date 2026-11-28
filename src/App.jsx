@@ -1511,7 +1511,7 @@ export default function App() {
   };
 
   // Store admin creds in state for re-use in approve/reject calls
-  const [adminCreds, setAdminCreds] = useState(null);
+  const [adminCreds, setAdminCreds] = useState(() => { try { const s = sessionStorage.getItem('adminCreds'); return s ? JSON.parse(s) : null; } catch { return null; } });
 
   // Fetch all users for admin — server-side, bypasses RLS
   const fetchUsers = async (creds) => {
@@ -1530,6 +1530,9 @@ export default function App() {
   };
 
   const onAdminLogin = (creds) => {
+    if (creds?.user) {
+      try { sessionStorage.setItem('adminCreds', JSON.stringify(creds)); } catch {}
+    }
     setAdminCreds(creds);
     fetchUsers(creds);
     setView("admin");
