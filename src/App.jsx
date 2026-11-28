@@ -1522,9 +1522,10 @@ export default function App() {
         body: JSON.stringify({ adminUser: creds.user, adminPass: creds.pass }),
       });
       const data = await res.json();
+      console.log('[fetchUsers] response:', JSON.stringify(data));
       setUsers({ listeners: data.listeners || [], artists: data.artists || [] });
-    } catch {
-      // silently fail; dashboard still loads
+    } catch (err) {
+      console.error('[fetchUsers] error:', err);
     }
   };
 
