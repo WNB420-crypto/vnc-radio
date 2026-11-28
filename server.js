@@ -198,7 +198,22 @@ http.createServer(async (req, res) => {
     return;
   }
 
-  // ── 6a. ARTIST PROFILE INSERT (service-role, bypasses RLS) ───────────────
+  // ── 6a. ARTIST PROFILE FETCH (service-role, bypasses RLS) ───────────────
+  if (req.method === 'GET' && pathname === '/api/artist-profile') {
+    try {
+      const id = new URL(req.url, 'http://localhost').searchParams.get('id');
+      if (!id) { jsonRes(res, 400, { error: 'Missing id' }); return; }
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const { data: artist, error } = await supabaseAdmin.from('artists').select('*').eq('id', id).single();
+      if (error) { jsonRes(res, 404, { error: 'Artist not found' }); return; }
+      jsonRes(res, 200, { artist });
+    } catch (err) {
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
+  // ── 6b. ARTIST PROFILE INSERT (service-role, bypasses RLS) ───────────────
   if (req.method === 'POST' && pathname === '/api/register-artist-profile') {
     try {
       const { userId, artistName, name, genre, label } = await readBodyJson(req);

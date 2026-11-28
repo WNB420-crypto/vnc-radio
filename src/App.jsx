@@ -1546,11 +1546,18 @@ export default function App() {
   const onArtistLogin = async (email, pass) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
     if (error) return { ok: false, msg: error.message };
-    const { data: profile } = await supabase.from("artists").select("*").eq("id", data.user.id).single();
-    if (!profile) return { ok: false, msg: "No artist account found." };
-    setCurrentUser({ ...profile, email });
-    setView("artist-dash");
-    return { ok: true };
+    // Fetch profile via server endpoint (service role bypasses RLS)
+    try {
+      const res = await fetch("/api/artist-profile?id=" + data.user.id);
+      const json = await res.json();
+      if (!json.artist) return { ok: false, msg: "No artist account found." };
+      setCurrentUser({ ...json.artist, email });
+      setView("artist-dash");
+      return { ok: true };
+    } catch (err) {
+      console.error('[onArtistLogin] profile fetch failed:', err);
+      return { ok: false, msg: "Failed to load artist profile." };
+    }
   };
 
   const onRegisterListener = async (data) => {
