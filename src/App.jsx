@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "./supabase.js";
 const LOGO = "/vnc-radio-logo.png";
+const LOGO_GIF = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_8598851b-0b6b-4b6c-9b38-916724ac8f50.gif";
+const HERO_3D  = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_bf7b41a0-5a00-4a28-9bb6-41459b607653.png";
+const BG_TEX   = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125221_af94d147-c335-4b95-9f41-43fd7b7786e0.png";
 
 
 // Brand Kit: Ink / Acid / Brain / Ivory
@@ -127,12 +130,12 @@ const STREAM_URLS = {
 
 // Real station definitions — no fake listener counts
 const STATIONS = [
-  { id:1, name:"VNC Hip-Hop",   genre:"Hip-Hop",        mount:"hiphop",    color:"red",   desc:"The hottest Hip-Hop hits",    poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044805_24fbf1b1-fca5-4779-8ef7-17cf92faf70b.png" },
-  { id:2, name:"VNC Trap City", genre:"Trap",            mount:"trap",      color:"amber", desc:"Pure trap, all day",          poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044809_f0a9adc6-ec3f-4aa0-9cea-7c25a05079a6.png" },
-  { id:3, name:"VNC R&B Vibes", genre:"R&B / Soul",      mount:"rnb",       color:"blue",  desc:"Smooth R&B for the culture",  poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044814_76a85692-8e04-48c0-9d20-7550051b32f0.png" },
-  { id:4, name:"VNC Gospel",    genre:"Gospel / Praise", mount:"gospel",    color:"green", desc:"Lift every voice",            poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044819_79bfebf2-c25e-4f8b-9a1e-4782a0a9c3e2.png" },
-  { id:5, name:"VNC Reggae",    genre:"Reggae",          mount:"reggae",    color:"purple",desc:"One love, all vibes",         poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044824_1f07d9bd-0d80-4052-8857-7ab4b6a1e817.png" },
-  { id:6, name:"VNC Old School",genre:"Old School",      mount:"oldschool", color:"red",   desc:"90s & 2000s classics",        poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044830_4f73458b-8e99-400d-b4bf-84d99eee24ba.png" },
+  { id:1, name:"VNC Hip-Hop",   genre:"Hip-Hop",        mount:"hiphop",    color:"red",   desc:"The hottest Hip-Hop hits",    poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044805_24fbf1b1-fca5-4779-8ef7-17cf92faf70b.png", avatar:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125221_0061a3cd-c823-4836-9a46-8193e2f31dc4.png" },
+  { id:2, name:"VNC Trap City", genre:"Trap",            mount:"trap",      color:"amber", desc:"Pure trap, all day",          poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044809_f0a9adc6-ec3f-4aa0-9cea-7c25a05079a6.png", avatar:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125221_085754e4-860e-4f8a-a84f-02fecf17ba58.png" },
+  { id:3, name:"VNC R&B Vibes", genre:"R&B / Soul",      mount:"rnb",       color:"blue",  desc:"Smooth R&B for the culture",  poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044814_76a85692-8e04-48c0-9d20-7550051b32f0.png", avatar:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125219_c7234f10-6eec-42f4-a084-229d2e996446.png" },
+  { id:4, name:"VNC Gospel",    genre:"Gospel / Praise", mount:"gospel",    color:"green", desc:"Lift every voice",            poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044819_79bfebf2-c25e-4f8b-9a1e-4782a0a9c3e2.png", avatar:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125219_f667210c-1494-4f63-861b-2c47200bb22e.png" },
+  { id:5, name:"VNC Reggae",    genre:"Reggae",          mount:"reggae",    color:"purple",desc:"One love, all vibes",         poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044824_1f07d9bd-0d80-4052-8857-7ab4b6a1e817.png", avatar:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_ec9d069d-a981-4040-b5e4-ebaa25c0f0cf.png" },
+  { id:6, name:"VNC Old School",genre:"Old School",      mount:"oldschool", color:"red",   desc:"90s & 2000s classics",        poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044830_4f73458b-8e99-400d-b4bf-84d99eee24ba.png", avatar:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125222_1f96172b-327b-4cce-b77a-d32536d04e9f.png" },
 ];
 
 // ============================================================
@@ -910,6 +913,17 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
             </div>
           </div>
         )}
+        {/* Station avatar character — peek from bottom-right */}
+        {s.avatar && (
+          <img src={s.avatar} alt="" aria-hidden="true" style={{
+            position:"absolute", right:-8, bottom:0, height:"62%",
+            objectFit:"contain", objectPosition:"bottom",
+            filter:"drop-shadow(-4px 0 24px #000c)",
+            pointerEvents:"none", zIndex:1,
+            opacity: isPlaying ? 1 : 0.75,
+            transition:"opacity .3s",
+          }}/>
+        )}
         {/* Bottom content: editorial layout */}
         <div style={{ position:"absolute", bottom:0, left:0, right:0, padding:"18px 18px 20px" }}>
           {/* Now playing — compact pill */}
@@ -1254,15 +1268,15 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
   const F = (k,v) => { setErr(""); setForm(p=>({...p,[k]:v})); };
 
   if (mode==="home") return (
-    <div className="brand-home">
-      <header className="brand-nav"><a href="#" className="brand-word"><img src={LOGO} alt=""/>VNC RADIO<span className="brand-dot">®</span></a><nav><a href="#stations">The stations</a><a href="#artists">For artists</a><button className="btn btn-ghost" onClick={()=>setMode("listener-login")}>Sign in ↗</button></nav></header>
+    <div className="brand-home" style={{backgroundImage:`url(${BG_TEX})`,backgroundSize:"400px",backgroundRepeat:"repeat",backgroundBlendMode:"overlay"}}>
+      <header className="brand-nav"><a href="#" className="brand-word"><img src={LOGO_GIF} alt=""/>VNC RADIO<span className="brand-dot">®</span></a><nav><a href="#stations">The stations</a><a href="#artists">For artists</a><button className="btn btn-ghost" onClick={()=>setMode("listener-login")}>Sign in ↗</button></nav></header>
       <main>
         <section className="brand-hero">
           <div className="hero-copy"><div className="eyebrow"><span/> INDEPENDENT SOUND. UNLIMITED MINDSET.</div><h1>SOUND THAT<br/>STAYS ON<br/>YOUR <em>MIND.</em></h1><p>Your next favorite sound is out there. Find your frequency. Bring your music. Make some noise.</p><div className="hero-actions"><button className="btn btn-red" onClick={()=>onListenerLogin(null,null)}>Explore stations <span>↗</span></button><button className="btn btn-ghost" onClick={()=>setMode("artist-reg")}>I’m an artist ↗</button></div><div className="hero-foot">MUSIC <span>✦</span> CULTURE <span>✦</span> CONNECTION</div></div>
-          <div className="hero-art"><div className="signal-orbit orbit-one"/><div className="signal-orbit orbit-two"/><div className="signal-orbit orbit-three"/><span className="art-label">TRANSMISSION / 001</span><img src={LOGO} alt="VNC Radio pink parasite brain gripping a radio"/><span className="art-sticker">GET INSIDE<br/>THE SOUND.</span></div>
+          <div className="hero-art"><div className="signal-orbit orbit-one"/><div className="signal-orbit orbit-two"/><div className="signal-orbit orbit-three"/><span className="art-label">TRANSMISSION / 001</span><img src={HERO_3D} alt="VNC Radio 3D render" style={{borderRadius:16,filter:"drop-shadow(0 24px 48px #C7FF3D30)"}}/><span className="art-sticker">GET INSIDE<br/>THE SOUND.</span></div>
         </section>
         <div className="brand-ticker" aria-hidden="true">TURN IT UP. <span>✦</span> STAY ON THE FREQUENCY. <span>✦</span> VNC RADIO. <span>✦</span> TURN IT UP. <span>✦</span> STAY ON THE FREQUENCY.</div>
-        <section className="brand-section" id="stations"><div className="section-heading"><div><div className="eyebrow">THE NETWORK / STATION PREVIEW</div><h2>FIND YOUR FREQUENCY<span>.</span></h2></div><button className="text-link" onClick={()=>onListenerLogin(null,null)}>Explore all stations ↗</button></div><div className="frequency-grid">{STATIONS.slice(0,3).map((s,i)=><button className={'frequency-card frequency-'+i} key={s.id} onClick={()=>onListenerLogin(null,null)}><div className="frequency-top"><span>CHANNEL / 0{s.id}</span><span>↗</span></div><div className="frequency-art"><span className="frequency-number">0{s.id}</span><div className="record-groove"/></div><div className="eyebrow">{s.genre}</div><h3>{s.name}</h3><p>{s.desc}</p></button>)}</div></section>
+        <section className="brand-section" id="stations"><div className="section-heading"><div><div className="eyebrow">THE NETWORK / STATION PREVIEW</div><h2>FIND YOUR FREQUENCY<span>.</span></h2></div><button className="text-link" onClick={()=>onListenerLogin(null,null)}>Explore all stations ↗</button></div><div className="frequency-grid">{STATIONS.slice(0,3).map((s,i)=><button className={'frequency-card frequency-'+i} key={s.id} onClick={()=>onListenerLogin(null,null)}><div className="frequency-top"><span>CHANNEL / 0{s.id}</span><span>↗</span></div><div className="frequency-art" style={{position:"relative"}}><span className="frequency-number">0{s.id}</span><div className="record-groove"/>{s.avatar&&<img src={s.avatar} alt={s.name} style={{position:"absolute",right:0,bottom:0,height:"120px",objectFit:"contain",filter:"drop-shadow(0 4px 16px #0008)",zIndex:2}}/>}</div><div className="eyebrow">{s.genre}</div><h3>{s.name}</h3><p>{s.desc}</p></button>)}</div></section>
         <section className="artist-feature" id="artists"><div className="artist-poster"><img src="/assets/campaign.png" alt="VNC Radio campaign: sound that stays on your mind"/></div><div className="artist-copy"><div className="eyebrow">FOR THE ONES MAKING THE SOUND</div><h2>YOUR MUSIC.<br/>YOUR NEXT<br/><em>MOVE.</em></h2><p>Bring your strongest track and your own point of view. Explore the VNC artist portal and take the next step in your release strategy.</p><div className="artist-steps"><span>01 <b>Create your artist profile</b></span><span>02 <b>Explore your music dashboard</b></span><span>03 <b>Get ready for your next release</b></span></div><button className="btn btn-red" onClick={()=>setMode("artist-reg")}>Join as an artist ↗</button><button className="text-link" onClick={()=>setMode("artist-login")}>Artist sign in</button></div></section>
       </main><footer className="brand-footer"><div className="brand-word">VNC RADIO<span className="brand-dot">®</span></div><p>SOUND THAT STAYS ON YOUR MIND.</p><a className="text-link" href="/vnc-radio-source.zip" download>Download redesign source ↓</a><button className="text-link" onClick={()=>setMode("admin")}>Admin login ↗</button></footer>
     </div>
