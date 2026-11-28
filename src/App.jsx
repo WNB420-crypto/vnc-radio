@@ -1251,21 +1251,23 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
         <section style={{position:"relative",minHeight:"clamp(560px,80vh,800px)",display:"flex",alignItems:"stretch",overflow:"hidden"}}>
           {/* BG texture layer */}
           <div style={{position:"absolute",inset:0,backgroundImage:`url(${BG_TEX})`,backgroundSize:"380px",opacity:.18,pointerEvents:"none",zIndex:0}}/>
-          {/* Dark gradient from left */}
-          <div style={{position:"absolute",inset:0,background:"linear-gradient(to right, #111114 0%, #111114cc 45%, #11111400 80%)",zIndex:1}}/>
+          {/* Dark gradient — heavy left-to-right, covers 65% solid on mobile */}
+          <div style={{position:"absolute",inset:0,background:"linear-gradient(to right, #111114 0%, #111114 55%, #111114bb 70%, #11111400 90%)",zIndex:1}}/>
           {/* Copy — left side */}
-          <div style={{position:"relative",zIndex:2,flex:"0 0 55%",display:"flex",flexDirection:"column",justifyContent:"center",padding:"clamp(40px,6vw,90px) clamp(24px,5%,80px)"}}>
+          <div style={{position:"relative",zIndex:10,flex:"0 0 55%",display:"flex",flexDirection:"column",justifyContent:"center",padding:"clamp(40px,6vw,90px) clamp(24px,5%,80px)"}}>
+            {/* Text backdrop for legibility on small screens */}
+            <div style={{position:"absolute",inset:"-20px -10px",background:"linear-gradient(to right,#111114f5 0%,#111114d0 70%,transparent 100%)",borderRadius:0,pointerEvents:"none",zIndex:-1}}/>
             <div className="eyebrow" style={{display:"flex",alignItems:"center",gap:10,marginBottom:24}}><span style={{width:6,height:6,background:"#C7FF3D",borderRadius:"50%",display:"inline-block"}}/> INDEPENDENT SOUND. UNLIMITED MINDSET.</div>
-            <h1 style={{fontFamily:"’Barlow Condensed’,Impact,sans-serif",fontSize:"clamp(64px,8.5vw,120px)",fontWeight:900,lineHeight:.87,letterSpacing:"-2px",margin:"0 0 24px"}}>SOUND THAT<br/>STAYS ON<br/>YOUR <em>MIND.</em></h1>
-            <p style={{fontSize:14,maxWidth:380,color:"#b0b0b5",margin:"0 0 32px",lineHeight:1.7}}>Your next favorite sound is out there. Find your frequency. Bring your music. Make some noise.</p>
+            <h1 style={{fontFamily:"’Barlow Condensed’,Impact,sans-serif",fontSize:"clamp(64px,8.5vw,120px)",fontWeight:900,lineHeight:.87,letterSpacing:"-2px",margin:"0 0 24px",textShadow:"0 2px 20px #000, 0 0 40px #000"}}>SOUND THAT<br/>STAYS ON<br/>YOUR <em>MIND.</em></h1>
+            <p style={{fontSize:14,maxWidth:380,color:"#d0d0d5",margin:"0 0 32px",lineHeight:1.7,textShadow:"0 1px 8px #000"}}>Your next favorite sound is out there. Find your frequency. Bring your music. Make some noise.</p>
             <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
               <button className="btn btn-red" onClick={()=>onListenerLogin(null,null)}>Explore stations <span style={{marginLeft:12}}>↗</span></button>
               <button className="btn btn-ghost" onClick={()=>setMode("artist-reg")}>I’m an artist ↗</button>
             </div>
-            <div style={{marginTop:40,fontSize:10,letterSpacing:3,color:"#666",display:"flex",gap:16}}>MUSIC <span style={{color:"#F08AB8"}}>✦</span> CULTURE <span style={{color:"#F08AB8"}}>✦</span> CONNECTION</div>
+            <div style={{marginTop:40,fontSize:10,letterSpacing:3,color:"#888",display:"flex",gap:16}}>MUSIC <span style={{color:"#F08AB8"}}>✦</span> CULTURE <span style={{color:"#F08AB8"}}>✦</span> CONNECTION</div>
           </div>
-          {/* 3D render — right side, bleeding off edge */}
-          <div style={{position:"absolute",right:"-4%",top:0,bottom:0,width:"58%",zIndex:1,display:"flex",alignItems:"flex-end",justifyContent:"flex-end"}}>
+          {/* 3D render — right side, bleeding off edge, behind copy */}
+          <div style={{position:"absolute",right:"-4%",top:0,bottom:0,width:"62%",zIndex:2,display:"flex",alignItems:"flex-end",justifyContent:"flex-end"}}>
             <img src={HERO_3D} alt="VNC Radio 3D render" style={{height:"105%",maxHeight:860,objectFit:"contain",objectPosition:"bottom right",filter:"drop-shadow(-40px 0 60px #C7FF3D18)"}}/>
           </div>
           {/* Bottom fade to black */}
