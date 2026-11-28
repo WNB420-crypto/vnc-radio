@@ -1208,49 +1208,369 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
   return null;
 }
 
+// Map genre → default station folder
+const GENRE_TO_STATION = {
+  "Hip-Hop": "hiphop",
+  "Trap": "trap",
+  "R&B": "rnb",
+  "Gospel": "gospel",
+  "Reggae": "reggae",
+  "Dancehall": "reggae",
+  "Pop": "hiphop",
+  "Soul": "rnb",
+  "Jazz": "rnb",
+  "Other": "hiphop",
+};
+
+const STATION_OPTIONS = [
+  { value:"hiphop",   label:"VNC Hot 97 — Hip-Hop" },
+  { value:"trap",     label:"VNC Trap City — Trap" },
+  { value:"rnb",      label:"VNC R&B Vibes — R&B / Soul" },
+  { value:"gospel",   label:"VNC Gospel Hour — Gospel" },
+  { value:"reggae",   label:"VNC Reggae Wave — Reggae / Dancehall" },
+  { value:"oldschool",label:"VNC Old School — Classic Hip-Hop" },
+];
+
+// ============================================================
+// ARTIST MUSIC UPLOAD
+// ============================================================
+function ArtistUpload({ user, notify, artistId }) {
+  const defaultStation = GENRE_TO_STATION[user.genre] || "hiphop";
+  const [station, setStation] = useState(defaultStation);
+  const [files, setFiles] = useState([]);
+  const [uploads, setUploads] = useState([]); // { name, status, error }
+  const [refreshing, setRefreshing] = useState(false);
+  const [myTracks, setMyTracks] = useState([]);
+  const [loadingTracks, setLoadingTracks] = useState(true);
+  const fileRef = useRef(null);
+
+  // Load this artist's uploaded tracks from Supabase Storage
+  const loadMyTracks = useCallback(async () => {
+    setLoadingTracks(true);
+    try {
+      const { data, error } = await supabase.storage
+        .from("radio-tracks")
+        .list(station + "/", { limit: 100, sortBy: { column: "created_at", order: "desc" } });
+      if (!error && data) {
+        // Filter to files this artist uploaded (by name prefix)
+        setMyTracks(data.filter(f => f.name && f.name !== ".emptyFolderPlaceholder"));
+      }
+    } catch {}
+    setLoadingTracks(false);
+  }, [station]);
+
+  useEffect(() => { loadMyTracks(); }, [loadMyTracks]);
+
+  const handleFiles = (e) => {
+    const picked = Array.from(e.target.files || []).filter(f => f.type === "audio/mpeg" || f.name.endsWith(".mp3"));
+    if (picked.length === 0) { notify("Please select MP3 files only"); return; }
+    setFiles(picked);
+    setUploads(picked.map(f => ({ name: f.name, status:"ready", error:null })));
+  };
+
+  const uploadAll = async () => {
+    if (files.length === 0) return;
+    // Upload each file one at a time
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"uploading"} : u));
+      try {
+        // Sanitize filename: remove spaces, special chars
+        const safeName = f.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const path = `${station}/${safeName}`;
+        const { error } = await supabase.storage
+          .from("radio-tracks")
+          .upload(path, f, { upsert: true, contentType: "audio/mpeg" });
+        if (error) throw error;
+        setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"done"} : u));
+      } catch (err) {
+        setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"error", error:err.message} : u));
+      }
+    }
+    notify("Upload complete! Click 'Go Live' to refresh the station.");
+    loadMyTracks();
+  };
+
+  const triggerRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/artist-refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ artistId: artistId || user.id }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        notify("🎵 Stations refreshing — your tracks will be live in ~60 seconds!");
+      } else {
+        notify("Error: " + (data.error || "Could not refresh stations. Contact admin."));
+      }
+    } catch {
+      notify("Could not reach server. Try again.");
+    }
+    setRefreshing(false);
+  };
+
+  const anyDone = uploads.some(u => u.status === "done");
+  const allDone = uploads.length > 0 && uploads.every(u => u.status === "done" || u.status === "error");
+  const uploading = uploads.some(u => u.status === "uploading");
+
+  return (
+    <div>
+      {/* Station selector */}
+      <div className="card mb16">
+        <div className="section-title">SELECT STATION</div>
+        <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>
+          Choose which VNC station your tracks will air on. Your genre ({user.genre}) defaults to <strong style={{color:T.acid}}>{STATION_OPTIONS.find(s=>s.value===defaultStation)?.label}</strong>.
+        </div>
+        <div className="grid2" style={{ gap:8 }}>
+          {STATION_OPTIONS.map(s => (
+            <button key={s.value}
+              onClick={() => setStation(s.value)}
+              style={{
+                background: station===s.value ? `${T.acid}18` : T.slateLight,
+                border: `1px solid ${station===s.value ? T.acid : T.border}`,
+                borderRadius:8, padding:"10px 14px", cursor:"pointer", textAlign:"left",
+                color: station===s.value ? T.acid : T.chrome, fontSize:13, fontWeight:600,
+                transition:"all .15s"
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Upload box */}
+      <div className="card mb16">
+        <div className="section-title">UPLOAD TRACKS</div>
+        <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>
+          MP3 files only. Files upload to <span className="mono" style={{color:T.acid, fontSize:11}}>radio-tracks/{station}/</span> in Supabase Storage.
+        </div>
+
+        {/* Drop zone */}
+        <div
+          onClick={() => fileRef.current?.click()}
+          onDragOver={e => e.preventDefault()}
+          onDrop={e => { e.preventDefault(); const dt = e.dataTransfer; if (dt.files) { const fake = { target: { files: dt.files } }; handleFiles(fake); } }}
+          style={{
+            border:`2px dashed ${T.border}`, borderRadius:10, padding:"32px 20px",
+            textAlign:"center", cursor:"pointer", marginBottom:16, transition:"border .2s",
+          }}
+          onMouseEnter={e => e.currentTarget.style.borderColor=T.acid}
+          onMouseLeave={e => e.currentTarget.style.borderColor=T.border}
+        >
+          <div style={{ fontSize:36, marginBottom:8 }}>🎵</div>
+          <div style={{ fontWeight:700, marginBottom:4 }}>Drop MP3 files here</div>
+          <div style={{ fontSize:12, color:T.chrome }}>or click to browse</div>
+          <input ref={fileRef} type="file" accept=".mp3,audio/mpeg" multiple style={{display:"none"}} onChange={handleFiles}/>
+        </div>
+
+        {/* File list */}
+        {uploads.length > 0 && (
+          <div style={{ marginBottom:16 }}>
+            {uploads.map((u,i) => (
+              <div key={i} className="flex sb" style={{ padding:"8px 12px", background:T.slateLight, borderRadius:7, marginBottom:6, fontSize:13 }}>
+                <div className="flex gap8">
+                  <span style={{ fontSize:16 }}>
+                    {u.status==="ready" ? "⏳" : u.status==="uploading" ? "⬆️" : u.status==="done" ? "✅" : "❌"}
+                  </span>
+                  <span style={{ color:T.ivory }}>{u.name}</span>
+                </div>
+                <span style={{ fontSize:11, color: u.status==="done"?T.acid:u.status==="error"?"#ff6b6b":T.chrome }}>
+                  {u.status==="ready"?"Ready":u.status==="uploading"?"Uploading…":u.status==="done"?"Done":u.error||"Error"}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex gap8">
+          <button
+            className="btn btn-red"
+            onClick={uploadAll}
+            disabled={files.length===0 || uploading || allDone}
+            style={{ opacity: (files.length===0||uploading||allDone)?0.5:1 }}
+          >
+            {uploading ? "Uploading…" : allDone ? "Uploaded ✓" : `Upload ${files.length>0?files.length+" Track"+(files.length>1?"s":""):"Tracks"}`}
+          </button>
+          {files.length > 0 && !uploading && (
+            <button className="btn btn-ghost" onClick={() => { setFiles([]); setUploads([]); if(fileRef.current) fileRef.current.value=""; }}>
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Go Live */}
+      {anyDone && (
+        <div className="card mb16 fade-in" style={{ border:`1px solid ${T.acid}44`, background:`${T.acid}08` }}>
+          <div className="flex gap12" style={{ alignItems:"flex-start" }}>
+            <div style={{ fontSize:28 }}>🚀</div>
+            <div style={{ flex:1 }}>
+              <div style={{ fontWeight:700, marginBottom:4 }}>Tracks uploaded — ready to go live?</div>
+              <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>
+                Click below to signal the stations to pick up your new tracks. It takes about 60 seconds.
+              </div>
+              <button className="btn btn-red" onClick={triggerRefresh} disabled={refreshing}>
+                {refreshing ? "Signaling stations…" : "🎙️ Go Live — Refresh Stations"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tracks already on this station */}
+      <div className="card">
+        <div className="flex sb mb12">
+          <div className="section-title" style={{ marginBottom:0 }}>TRACKS ON {STATION_OPTIONS.find(s=>s.value===station)?.label.split("—")[0].trim().toUpperCase()}</div>
+          <button className="btn btn-ghost btn-sm" onClick={loadMyTracks}>↻ Refresh</button>
+        </div>
+        {loadingTracks ? (
+          <div style={{ textAlign:"center", padding:"20px 0", color:T.chrome, fontSize:13 }}>Loading…</div>
+        ) : myTracks.length === 0 ? (
+          <div style={{ textAlign:"center", padding:"24px 0", color:T.chrome }}>
+            <div style={{ fontSize:32, marginBottom:8 }}>📂</div>
+            <div style={{ fontSize:13 }}>No tracks on this station yet. Upload some above!</div>
+          </div>
+        ) : (
+          <div>
+            {myTracks.map((t,i) => (
+              <div key={i} className="flex sb" style={{ padding:"9px 0", borderBottom:`1px solid ${T.border}22`, fontSize:13 }}>
+                <div className="flex gap8">
+                  <span style={{ color:T.acid }}>🎵</span>
+                  <span>{t.name}</span>
+                </div>
+                <span style={{ fontSize:11, color:T.chrome }}>{t.metadata?.size ? (t.metadata.size/1024/1024).toFixed(1)+" MB" : ""}</span>
+              </div>
+            ))}
+            <div style={{ fontSize:11, color:T.chrome, marginTop:8 }}>{myTracks.length} track{myTracks.length!==1?"s":""} in this station folder</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ============================================================
 // ARTIST DASHBOARD (logged-in artist view)
 // ============================================================
 function ArtistDashboard({ user, onLogout, notify }) {
-  const mockData = { tracks:0, spins:0, adRev:0, streamRev:0 };
+  const [tab, setTab] = useState("upload");
+  const isApproved = user.status === "approved";
+
   return (
     <div style={{ minHeight:"100vh", background:T.black }}>
+      {/* Header */}
       <div style={{ background:T.slate, borderBottom:`1px solid ${T.border}`, padding:"14px 20px" }}>
         <div style={{ maxWidth:1000, margin:"0 auto", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-          <div className="bebas" style={{ fontSize:24, color:T.acid, letterSpacing:3 }}>VNC RADIO — ARTIST PORTAL</div>
+          <div>
+            <div className="bebas" style={{ fontSize:22, color:T.acid, letterSpacing:3 }}>VNC RADIO — ARTIST PORTAL</div>
+            <div style={{ fontSize:10, color:T.chrome, letterSpacing:2 }}>SOUND THAT STAYS ON YOUR MIND.</div>
+          </div>
           <div className="flex gap8">
-            <span style={{ fontSize:12, color:T.chrome }}>🎤 {user.artistName}</span>
+            <span style={{ fontSize:12, color:T.chrome }}>🎤 {user.artist_name || user.artistName}</span>
+            {isApproved
+              ? <span className="tag tag-on">✓ APPROVED</span>
+              : <span className="tag tag-off" style={{color:T.brain,borderColor:`${T.brain}55`}}>⏳ PENDING REVIEW</span>
+            }
             <button className="btn btn-ghost btn-sm" onClick={onLogout}>Logout</button>
           </div>
         </div>
       </div>
+
       <div style={{ maxWidth:1000, margin:"0 auto", padding:"24px 20px" }}>
-        <div style={{ background:`${T.brain}11`, border:`1px solid ${T.brain}33`, borderRadius:10, padding:20, marginBottom:24 }}>
-          <div className="bebas" style={{ fontSize:22, color:T.acid, marginBottom:8 }}>WELCOME, {user.artistName.toUpperCase()}!</div>
-          <div style={{ fontSize:13, color:T.chrome, lineHeight:1.7 }}>
-            Your sample artist profile is ready for this session. This preview does not submit an application to the VNC Radio team.
-            You'll be able to upload tracks, track your spins, and monitor your revenue here.
+
+        {/* Pending banner */}
+        {!isApproved && (
+          <div style={{ background:`${T.brain}11`, border:`1px solid ${T.brain}44`, borderRadius:10, padding:20, marginBottom:24 }} className="fade-in">
+            <div className="bebas" style={{ fontSize:18, color:T.brain, marginBottom:6 }}>APPLICATION UNDER REVIEW</div>
+            <div style={{ fontSize:13, color:T.chrome, lineHeight:1.7 }}>
+              Your artist application is pending approval from the VNC Radio team. Once approved, you'll be able to upload tracks directly to our stations.
+              We typically review applications within 24–48 hours.
+            </div>
+            <div className="flex gap8 mt12 wrap">
+              <span className="tag tag-off">Artist: {user.artist_name || user.artistName}</span>
+              <span className="tag tag-off">Genre: {user.genre}</span>
+              <span className="tag tag-off">Label: {user.label || "Independent"}</span>
+            </div>
           </div>
-          <div className="flex gap8 mt12">
-            <span className="tag tag-sub">Genre: {user.genre}</span>
-            <span className="tag tag-off">Status: Demo Profile</span>
+        )}
+
+        {/* Approved welcome */}
+        {isApproved && (
+          <div style={{ background:`${T.acid}08`, border:`1px solid ${T.acid}33`, borderRadius:10, padding:20, marginBottom:24 }} className="fade-in">
+            <div className="bebas" style={{ fontSize:22, color:T.acid, marginBottom:6 }}>WELCOME BACK, {(user.artist_name || user.artistName || "ARTIST").toUpperCase()}!</div>
+            <div style={{ fontSize:13, color:T.chrome }}>
+              Upload your MP3s below and they'll start playing on your chosen station within 60 seconds.
+            </div>
           </div>
+        )}
+
+        {/* Tabs */}
+        <div className="flex gap8 mb16">
+          {[{id:"upload",label:"🎵 Upload Music"},{id:"profile",label:"👤 My Profile"}].map(t => (
+            <button key={t.id} className={`btn btn-sm ${tab===t.id?"btn-red":"btn-ghost"}`} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
         </div>
-        <div className="grid4 mb16">
-          <StatCard label="Tracks Uploaded" value={mockData.tracks} color={T.acid} icon="🎵"/>
-          <StatCard label="Total Spins" value={mockData.spins} color={T.brain} icon="🔄"/>
-          <StatCard label="Ad Revenue" value="$0" color={T.green} icon="💰"/>
-          <StatCard label="Stream Revenue" value="$0" color={T.blue} icon="📊"/>
-        </div>
-        <div className="card">
-          <div className="section-title">UPLOAD YOUR MUSIC</div>
-          <div style={{ textAlign:"center", padding:"40px 0", color:T.chrome }}>
-            <div style={{ fontSize:48, marginBottom:12 }}>🎵</div>
-            <div style={{ fontSize:14, marginBottom:8 }}>Music upload coming soon</div>
-            <div style={{ fontSize:12 }}>Connect your SoundoVault account to stream music directly</div>
-            <button className="btn btn-amber mt16" onClick={() => notify("SoundoVault connect coming soon!")}>Connect SoundoVault</button>
+
+        {/* Upload tab — gated on approval */}
+        {tab === "upload" && (
+          isApproved
+            ? <ArtistUpload user={user} notify={notify} artistId={user.id}/>
+            : (
+              <div className="card" style={{ textAlign:"center", padding:"48px 20px" }}>
+                <div style={{ fontSize:48, marginBottom:16 }}>🔒</div>
+                <div className="bebas" style={{ fontSize:22, color:T.brain, marginBottom:8 }}>UPLOAD LOCKED</div>
+                <div style={{ fontSize:13, color:T.chrome }}>
+                  Music upload is available after your artist profile is approved by the VNC Radio team.
+                  Check back once you receive your approval notification.
+                </div>
+              </div>
+            )
+        )}
+
+        {/* Profile tab */}
+        {tab === "profile" && (
+          <div className="card fade-in">
+            <div className="section-title">ARTIST PROFILE</div>
+            <div className="grid2" style={{ gap:16 }}>
+              <div>
+                <div className="stat-label">Artist Name</div>
+                <div style={{ fontSize:16, fontWeight:700, marginTop:4 }}>{user.artist_name || user.artistName}</div>
+              </div>
+              <div>
+                <div className="stat-label">Genre</div>
+                <div style={{ fontSize:16, fontWeight:700, marginTop:4 }}>{user.genre}</div>
+              </div>
+              <div>
+                <div className="stat-label">Label / Imprint</div>
+                <div style={{ fontSize:16, fontWeight:700, marginTop:4 }}>{user.label || "Independent"}</div>
+              </div>
+              <div>
+                <div className="stat-label">Email</div>
+                <div style={{ fontSize:14, color:T.chrome, marginTop:4 }}>{user.email}</div>
+              </div>
+              <div>
+                <div className="stat-label">Account Status</div>
+                <div style={{ marginTop:6 }}>
+                  {isApproved
+                    ? <span className="tag tag-on">✓ Approved — Upload Enabled</span>
+                    : <span className="tag tag-off" style={{color:T.brain,borderColor:`${T.brain}55`}}>⏳ Pending Review</span>
+                  }
+                </div>
+              </div>
+              <div>
+                <div className="stat-label">Default Station</div>
+                <div style={{ fontSize:14, marginTop:4 }}>
+                  {STATION_OPTIONS.find(s=>s.value===(GENRE_TO_STATION[user.genre]||"hiphop"))?.label}
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

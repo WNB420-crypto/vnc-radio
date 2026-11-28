@@ -395,7 +395,53 @@ http.createServer(async (req, res) => {
     return;
   }
 
-  // ── 12. STATIC FILE SERVING ─────────────────────────────────────────────────
+  // ── 12. ARTIST REFRESH (approved artists — redeploys Liquidsoap after upload) ─
+  if (req.method === 'POST' && pathname === '/api/artist-refresh') {
+    try {
+      const { artistId } = await readBodyJson(req);
+      if (!artistId) { jsonRes(res, 400, { error: 'artistId required' }); return; }
+
+      // Verify artist is approved in Supabase
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const { data: artist, error: artistErr } = await supabaseAdmin
+        .from('artists')
+        .select('id, status')
+        .eq('id', artistId)
+        .single();
+      if (artistErr || !artist) { jsonRes(res, 404, { error: 'Artist not found' }); return; }
+      if (artist.status !== 'approved') { jsonRes(res, 403, { error: 'Artist not approved' }); return; }
+
+      const RAILWAY_API_TOKEN    = process.env.RAILWAY_API_TOKEN;
+      const LIQUIDSOAP_SERVICE_ID = process.env.LIQUIDSOAP_SERVICE_ID;
+      const ENV_ID               = process.env.RAILWAY_ENVIRONMENT_ID;
+      if (!RAILWAY_API_TOKEN || !LIQUIDSOAP_SERVICE_ID || !ENV_ID) {
+        jsonRes(res, 500, { error: 'Railway redeploy not configured' }); return;
+      }
+      const mutation = `
+        mutation {
+          serviceInstanceRedeploy(
+            environmentId: "${ENV_ID}",
+            serviceId: "${LIQUIDSOAP_SERVICE_ID}"
+          )
+        }
+      `;
+      const railwayRes = await fetch('https://backboard.railway.com/graphql/v2', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${RAILWAY_API_TOKEN}` },
+        body: JSON.stringify({ query: mutation }),
+      });
+      const railwayData = await railwayRes.json();
+      if (railwayData.errors) throw new Error(railwayData.errors[0].message);
+      console.log(`Liquidsoap redeploy triggered by artist ${artistId}`);
+      jsonRes(res, 200, { ok: true, message: 'Stations refreshing — new tracks will be live in ~60 seconds' });
+    } catch (err) {
+      console.error('artist-refresh error:', err.message);
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
+  // ── 13. STATIC FILE SERVING ─────────────────────────────────────────────────
   let filePath = path.join(DIST, pathname === '/' ? 'index.html' : pathname);
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST, 'index.html');
