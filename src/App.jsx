@@ -1146,11 +1146,95 @@ const STATION_OPTIONS = [
 // ============================================================
 // ARTIST MUSIC UPLOAD
 // ============================================================
+const EXPLICIT_OPTIONS = ["Clean", "Explicit"];
+const MOOD_OPTIONS = ["Hype","Chill","Motivational","Aggressive","Romantic","Sad","Party","Spiritual"];
+const CURRENT_YEAR = new Date().getFullYear();
+
+function TrackOnboarding({ file, station, user, onConfirm, onCancel }) {
+  const baseName = file.name.replace(/\.mp3$/i,"").replace(/[_-]/g," ");
+  const [meta, setMeta] = useState({
+    title: baseName,
+    featuring: "",
+    album: "",
+    year: String(CURRENT_YEAR),
+    explicit: "Clean",
+    mood: "",
+    isrc: "",
+    label: user.label || "Independent",
+  });
+  const M = (k,v) => setMeta(p => ({...p, [k]: v}));
+  const valid = meta.title.trim().length > 0;
+
+  return (
+    <div style={{ background:"#17171b", border:"1px solid #333338", borderRadius:16, padding:20, marginBottom:12 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
+        <span style={{ fontSize:22 }}>🎵</span>
+        <div>
+          <div style={{ fontWeight:700, fontSize:14 }}>{file.name}</div>
+          <div style={{ fontSize:11, color:"#aaaab0" }}>{(file.size/1024/1024).toFixed(1)} MB · MP3</div>
+        </div>
+      </div>
+      <div style={{ display:"grid", gap:10 }}>
+        <div>
+          <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>TRACK TITLE *</label>
+          <input value={meta.title} onChange={e=>M("title",e.target.value)} placeholder="Track title" style={{ width:"100%", boxSizing:"border-box" }}/>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+          <div>
+            <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>FEATURING</label>
+            <input value={meta.featuring} onChange={e=>M("featuring",e.target.value)} placeholder="feat. Artist Name"/>
+          </div>
+          <div>
+            <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>ALBUM / EP</label>
+            <input value={meta.album} onChange={e=>M("album",e.target.value)} placeholder="Album or EP name"/>
+          </div>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
+          <div>
+            <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>YEAR</label>
+            <input value={meta.year} onChange={e=>M("year",e.target.value)} placeholder={String(CURRENT_YEAR)} maxLength={4}/>
+          </div>
+          <div>
+            <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>CONTENT</label>
+            <select value={meta.explicit} onChange={e=>M("explicit",e.target.value)} style={{ width:"100%" }}>
+              {EXPLICIT_OPTIONS.map(o=><option key={o}>{o}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>MOOD</label>
+            <select value={meta.mood} onChange={e=>M("mood",e.target.value)} style={{ width:"100%" }}>
+              <option value="">— select —</option>
+              {MOOD_OPTIONS.map(o=><option key={o}>{o}</option>)}
+            </select>
+          </div>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+          <div>
+            <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>LABEL</label>
+            <input value={meta.label} onChange={e=>M("label",e.target.value)} placeholder="Label or Independent"/>
+          </div>
+          <div>
+            <label style={{ fontSize:11, letterSpacing:1, color:"#aaaab0", display:"block", marginBottom:4 }}>ISRC <span style={{color:"#555",fontWeight:400}}>(optional)</span></label>
+            <input value={meta.isrc} onChange={e=>M("isrc",e.target.value)} placeholder="US-XXX-YY-NNNNN"/>
+          </div>
+        </div>
+      </div>
+      <div style={{ display:"flex", gap:10, marginTop:16 }}>
+        <button className="btn btn-red btn-sm" style={{ flex:1, opacity: valid?1:0.5 }} disabled={!valid} onClick={()=>onConfirm(meta)}>Confirm Track ✓</button>
+        <button className="btn btn-ghost btn-sm" onClick={onCancel}>Remove</button>
+      </div>
+    </div>
+  );
+}
+
 function ArtistUpload({ user, notify, artistId }) {
   const defaultStation = GENRE_TO_STATION[user.genre] || "hiphop";
   const [station, setStation] = useState(defaultStation);
-  const [files, setFiles] = useState([]);
+  const [files, setFiles] = useState([]); // raw File objects
+  const [trackMetas, setTrackMetas] = useState({}); // filename -> confirmed metadata
+  const [confirmedFiles, setConfirmedFiles] = useState([]); // files with confirmed metadata
   const [uploads, setUploads] = useState([]); // { name, status, error }
+  const [step, setStep] = useState("select"); // select | label | upload
   const [refreshing, setRefreshing] = useState(false);
   const [myTracks, setMyTracks] = useState([]);
   const [loadingTracks, setLoadingTracks] = useState(true);
@@ -1164,7 +1248,6 @@ function ArtistUpload({ user, notify, artistId }) {
         .from("radio-tracks")
         .list(station + "/", { limit: 100, sortBy: { column: "created_at", order: "desc" } });
       if (!error && data) {
-        // Filter to files this artist uploaded (by name prefix)
         setMyTracks(data.filter(f => f.name && f.name !== ".emptyFolderPlaceholder"));
       }
     } catch {}
@@ -1177,18 +1260,40 @@ function ArtistUpload({ user, notify, artistId }) {
     const picked = Array.from(e.target.files || []).filter(f => f.type === "audio/mpeg" || f.name.endsWith(".mp3"));
     if (picked.length === 0) { notify("Please select MP3 files only"); return; }
     setFiles(picked);
-    setUploads(picked.map(f => ({ name: f.name, status:"ready", error:null })));
+    setTrackMetas({});
+    setConfirmedFiles([]);
+    setUploads([]);
+    setStep("label");
   };
 
+  const confirmTrack = (file, meta) => {
+    setTrackMetas(prev => ({ ...prev, [file.name]: meta }));
+    setConfirmedFiles(prev => prev.find(f=>f.name===file.name) ? prev : [...prev, file]);
+  };
+
+  const removeTrack = (file) => {
+    setFiles(prev => prev.filter(f => f.name !== file.name));
+    setTrackMetas(prev => { const n={...prev}; delete n[file.name]; return n; });
+    setConfirmedFiles(prev => prev.filter(f => f.name !== file.name));
+  };
+
+  const allConfirmed = files.length > 0 && files.every(f => trackMetas[f.name]);
+
   const uploadAll = async () => {
-    if (files.length === 0) return;
-    // Upload each file one at a time
+    if (!allConfirmed) return;
+    setStep("upload");
+    setUploads(files.map(f => ({ name: f.name, status:"ready", error:null })));
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
+      const meta = trackMetas[f.name];
       setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"uploading"} : u));
       try {
-        // Sanitize filename: remove spaces, special chars
-        const safeName = f.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        // Build a clean filename from metadata: ArtistName--TrackTitle--Year.mp3
+        const artistSlug = (user.artist_name||"artist").replace(/[^a-zA-Z0-9]/g,"_");
+        const titleSlug = meta.title.replace(/[^a-zA-Z0-9]/g,"_");
+        const featSlug = meta.featuring ? "_feat_" + meta.featuring.replace(/[^a-zA-Z0-9]/g,"_") : "";
+        const explicitTag = meta.explicit === "Explicit" ? "_E" : "";
+        const safeName = `${artistSlug}--${titleSlug}${featSlug}--${meta.year}${explicitTag}.mp3`;
         const path = `${station}/${safeName}`;
         const { error } = await supabase.storage
           .from("radio-tracks")
@@ -1257,61 +1362,91 @@ function ArtistUpload({ user, notify, artistId }) {
       <div className="card mb16">
         <div className="section-title">UPLOAD TRACKS</div>
         <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>
-          MP3 files only. Files upload to <span className="mono" style={{color:T.acid, fontSize:11}}>radio-tracks/{station}/</span> in Supabase Storage.
+          MP3 files only. Fill in track details before uploading so your music is correctly labeled on the station.
         </div>
 
-        {/* Drop zone */}
-        <div
-          onClick={() => fileRef.current?.click()}
-          onDragOver={e => e.preventDefault()}
-          onDrop={e => { e.preventDefault(); const dt = e.dataTransfer; if (dt.files) { const fake = { target: { files: dt.files } }; handleFiles(fake); } }}
-          style={{
-            border:`2px dashed ${T.border}`, borderRadius:10, padding:"32px 20px",
-            textAlign:"center", cursor:"pointer", marginBottom:16, transition:"border .2s",
-          }}
-          onMouseEnter={e => e.currentTarget.style.borderColor=T.acid}
-          onMouseLeave={e => e.currentTarget.style.borderColor=T.border}
-        >
-          <div style={{ fontSize:36, marginBottom:8 }}>🎵</div>
-          <div style={{ fontWeight:700, marginBottom:4 }}>Drop MP3 files here</div>
-          <div style={{ fontSize:12, color:T.chrome }}>or click to browse</div>
-          <input ref={fileRef} type="file" accept=".mp3,audio/mpeg" multiple style={{display:"none"}} onChange={handleFiles}/>
-        </div>
-
-        {/* File list */}
-        {uploads.length > 0 && (
-          <div style={{ marginBottom:16 }}>
-            {uploads.map((u,i) => (
-              <div key={i} className="flex sb" style={{ padding:"8px 12px", background:T.slateLight, borderRadius:7, marginBottom:6, fontSize:13 }}>
-                <div className="flex gap8">
-                  <span style={{ fontSize:16 }}>
-                    {u.status==="ready" ? "⏳" : u.status==="uploading" ? "⬆️" : u.status==="done" ? "✅" : "❌"}
-                  </span>
-                  <span style={{ color:T.ivory }}>{u.name}</span>
-                </div>
-                <span style={{ fontSize:11, color: u.status==="done"?T.acid:u.status==="error"?"#ff6b6b":T.chrome }}>
-                  {u.status==="ready"?"Ready":u.status==="uploading"?"Uploading…":u.status==="done"?"Done":u.error||"Error"}
-                </span>
-              </div>
-            ))}
+        {/* Step 1: Select files */}
+        {step === "select" && (
+          <div
+            onClick={() => fileRef.current?.click()}
+            onDragOver={e => e.preventDefault()}
+            onDrop={e => { e.preventDefault(); const dt = e.dataTransfer; if (dt.files) { const fake = { target: { files: dt.files } }; handleFiles(fake); } }}
+            style={{
+              border:`2px dashed ${T.border}`, borderRadius:10, padding:"32px 20px",
+              textAlign:"center", cursor:"pointer", transition:"border .2s",
+            }}
+            onMouseEnter={e => e.currentTarget.style.borderColor=T.acid}
+            onMouseLeave={e => e.currentTarget.style.borderColor=T.border}
+          >
+            <div style={{ fontSize:36, marginBottom:8 }}>🎵</div>
+            <div style={{ fontWeight:700, marginBottom:4 }}>Drop MP3 files here</div>
+            <div style={{ fontSize:12, color:T.chrome }}>or click to browse</div>
+            <input ref={fileRef} type="file" accept=".mp3,audio/mpeg" multiple style={{display:"none"}} onChange={handleFiles}/>
           </div>
         )}
 
-        <div className="flex gap8">
-          <button
-            className="btn btn-red"
-            onClick={uploadAll}
-            disabled={files.length===0 || uploading || allDone}
-            style={{ opacity: (files.length===0||uploading||allDone)?0.5:1 }}
-          >
-            {uploading ? "Uploading…" : allDone ? "Uploaded ✓" : `Upload ${files.length>0?files.length+" Track"+(files.length>1?"s":""):"Tracks"}`}
-          </button>
-          {files.length > 0 && !uploading && (
-            <button className="btn btn-ghost" onClick={() => { setFiles([]); setUploads([]); if(fileRef.current) fileRef.current.value=""; }}>
-              Clear
-            </button>
-          )}
-        </div>
+        {/* Step 2: Label each track */}
+        {step === "label" && (
+          <div>
+            <div style={{ background:`${T.acid}10`, border:`1px solid ${T.acid}33`, borderRadius:10, padding:"10px 14px", marginBottom:16, fontSize:12, color:T.acid }}>
+              ✏️ Fill in the details for each track before uploading. All fields except title are optional.
+            </div>
+            {files.map(f => (
+              <TrackOnboarding
+                key={f.name}
+                file={f}
+                station={station}
+                user={user}
+                onConfirm={meta => confirmTrack(f, meta)}
+                onCancel={() => removeTrack(f)}
+              />
+            ))}
+            <div className="flex gap8" style={{ marginTop:8 }}>
+              <button
+                className="btn btn-red"
+                onClick={uploadAll}
+                disabled={!allConfirmed}
+                style={{ opacity: allConfirmed?1:0.5, flex:1 }}
+              >
+                {allConfirmed
+                  ? `Upload ${files.length} Track${files.length>1?"s":""} →`
+                  : `Confirm all tracks to upload (${Object.keys(trackMetas).length}/${files.length} done)`}
+              </button>
+              <button className="btn btn-ghost" onClick={() => { setFiles([]); setTrackMetas({}); setConfirmedFiles([]); setStep("select"); if(fileRef.current) fileRef.current.value=""; }}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Upload progress */}
+        {step === "upload" && (
+          <div>
+            <div style={{ marginBottom:16 }}>
+              {uploads.map((u,i) => (
+                <div key={i} className="flex sb" style={{ padding:"10px 14px", background:T.slateLight, borderRadius:7, marginBottom:6, fontSize:13 }}>
+                  <div className="flex gap8">
+                    <span style={{ fontSize:16 }}>
+                      {u.status==="ready" ? "⏳" : u.status==="uploading" ? "⬆️" : u.status==="done" ? "✅" : "❌"}
+                    </span>
+                    <div>
+                      <div style={{ color:T.ivory }}>{trackMetas[u.name]?.title || u.name}</div>
+                      <div style={{ fontSize:11, color:T.chrome }}>{u.name}</div>
+                    </div>
+                  </div>
+                  <span style={{ fontSize:11, color: u.status==="done"?T.acid:u.status==="error"?"#ff6b6b":T.chrome }}>
+                    {u.status==="ready"?"Queued":u.status==="uploading"?"Uploading…":u.status==="done"?"Done ✓":u.error||"Error"}
+                  </span>
+                </div>
+              ))}
+            </div>
+            {uploads.every(u=>u.status==="done"||u.status==="error") && (
+              <button className="btn btn-ghost" onClick={() => { setFiles([]); setTrackMetas({}); setConfirmedFiles([]); setUploads([]); setStep("select"); if(fileRef.current) fileRef.current.value=""; }}>
+                Upload more tracks
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Go Live */}
