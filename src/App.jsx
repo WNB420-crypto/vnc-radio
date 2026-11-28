@@ -1151,7 +1151,7 @@ const MOOD_OPTIONS = ["Hype","Chill","Motivational","Aggressive","Romantic","Sad
 const CURRENT_YEAR = new Date().getFullYear();
 
 function TrackOnboarding({ file, station, user, onConfirm, onCancel }) {
-  const baseName = file.name.replace(/\.mp3$/i,"").replace(/[_-]/g," ");
+  const baseName = file.name.replace(/\.(mp3|m4a)$/i,"").replace(/[_-]/g," ");
   const [meta, setMeta] = useState({
     title: baseName,
     featuring: "",
@@ -1171,7 +1171,7 @@ function TrackOnboarding({ file, station, user, onConfirm, onCancel }) {
         <span style={{ fontSize:22 }}>🎵</span>
         <div>
           <div style={{ fontWeight:700, fontSize:14 }}>{file.name}</div>
-          <div style={{ fontSize:11, color:"#aaaab0" }}>{(file.size/1024/1024).toFixed(1)} MB · MP3</div>
+          <div style={{ fontSize:11, color:"#aaaab0" }}>{(file.size/1024/1024).toFixed(1)} MB · {file.name.split('.').pop().toUpperCase()}</div>
         </div>
       </div>
       <div style={{ display:"grid", gap:10 }}>
@@ -1257,8 +1257,11 @@ function ArtistUpload({ user, notify, artistId }) {
   useEffect(() => { loadMyTracks(); }, [loadMyTracks]);
 
   const handleFiles = (e) => {
-    const picked = Array.from(e.target.files || []).filter(f => f.type === "audio/mpeg" || f.name.endsWith(".mp3"));
-    if (picked.length === 0) { notify("Please select MP3 files only"); return; }
+    const picked = Array.from(e.target.files || []).filter(f =>
+      f.type === "audio/mpeg" || f.type === "audio/mp4" || f.type === "audio/x-m4a" ||
+      f.name.endsWith(".mp3") || f.name.endsWith(".m4a")
+    );
+    if (picked.length === 0) { notify("Please select MP3 or M4A files only"); return; }
     setFiles(picked);
     setTrackMetas({});
     setConfirmedFiles([]);
@@ -1288,16 +1291,18 @@ function ArtistUpload({ user, notify, artistId }) {
       const meta = trackMetas[f.name];
       setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"uploading"} : u));
       try {
-        // Build a clean filename from metadata: ArtistName--TrackTitle--Year.mp3
+        // Build a clean filename from metadata: ArtistName--TrackTitle--Year[_E].ext
+        const ext = f.name.endsWith(".m4a") ? ".m4a" : ".mp3";
+        const contentType = ext === ".m4a" ? "audio/mp4" : "audio/mpeg";
         const artistSlug = (user.artist_name||"artist").replace(/[^a-zA-Z0-9]/g,"_");
         const titleSlug = meta.title.replace(/[^a-zA-Z0-9]/g,"_");
         const featSlug = meta.featuring ? "_feat_" + meta.featuring.replace(/[^a-zA-Z0-9]/g,"_") : "";
         const explicitTag = meta.explicit === "Explicit" ? "_E" : "";
-        const safeName = `${artistSlug}--${titleSlug}${featSlug}--${meta.year}${explicitTag}.mp3`;
+        const safeName = `${artistSlug}--${titleSlug}${featSlug}--${meta.year}${explicitTag}${ext}`;
         const path = `${station}/${safeName}`;
         const { error } = await supabase.storage
           .from("radio-tracks")
-          .upload(path, f, { upsert: true, contentType: "audio/mpeg" });
+          .upload(path, f, { upsert: true, contentType });
         if (error) throw error;
         setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"done"} : u));
       } catch (err) {
@@ -1362,7 +1367,7 @@ function ArtistUpload({ user, notify, artistId }) {
       <div className="card mb16">
         <div className="section-title">UPLOAD TRACKS</div>
         <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>
-          MP3 files only. Fill in track details before uploading so your music is correctly labeled on the station.
+          MP3 and M4A files supported. Fill in track details before uploading so your music is correctly labeled on the station.
         </div>
 
         {/* Step 1: Select files */}
@@ -1379,9 +1384,9 @@ function ArtistUpload({ user, notify, artistId }) {
             onMouseLeave={e => e.currentTarget.style.borderColor=T.border}
           >
             <div style={{ fontSize:36, marginBottom:8 }}>🎵</div>
-            <div style={{ fontWeight:700, marginBottom:4 }}>Drop MP3 files here</div>
+            <div style={{ fontWeight:700, marginBottom:4 }}>Drop MP3 or M4A files here</div>
             <div style={{ fontSize:12, color:T.chrome }}>or click to browse</div>
-            <input ref={fileRef} type="file" accept=".mp3,audio/mpeg" multiple style={{display:"none"}} onChange={handleFiles}/>
+            <input ref={fileRef} type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a" multiple style={{display:"none"}} onChange={handleFiles}/>
           </div>
         )}
 
@@ -1480,8 +1485,8 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
   const [deletingTrack, setDeletingTrack] = useState(null);
 
   const openEdit = (t) => {
-    // Parse existing filename back into fields: ArtistName--Title--Year[_E].mp3
-    const base = t.name.replace(/\.mp3$/i, "");
+    // Parse existing filename back into fields: ArtistName--Title--Year[_E].(mp3|m4a)
+    const base = t.name.replace(/\.(mp3|m4a)$/i, "");
     const parts = base.split("--");
     const yearExplicit = parts[2] || "";
     const isExplicit = yearExplicit.endsWith("_E");
@@ -1512,7 +1517,8 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
       const titleSlug = editMeta.title.trim().replace(/[^a-zA-Z0-9]/g,"_");
       const featSlug = editMeta.featuring ? "_feat_" + editMeta.featuring.replace(/[^a-zA-Z0-9]/g,"_") : "";
       const explicitTag = editMeta.explicit === "Explicit" ? "_E" : "";
-      const newName = `${artistSlug}--${titleSlug}${featSlug}--${editMeta.year}${explicitTag}.mp3`;
+      const editExt = editingTrack.name.endsWith(".m4a") ? ".m4a" : ".mp3";
+      const newName = `${artistSlug}--${titleSlug}${featSlug}--${editMeta.year}${explicitTag}${editExt}`;
       const targetStation = editMeta.station || station;
       const oldPath = `${station}/${editingTrack.name}`;
       const newPath = `${targetStation}/${newName}`;
@@ -1723,7 +1729,7 @@ function ArtistDashboard({ user, onLogout, notify }) {
           <div style={{ background:`${T.acid}08`, border:`1px solid ${T.acid}33`, borderRadius:10, padding:20, marginBottom:24 }} className="fade-in">
             <div className="bebas" style={{ fontSize:22, color:T.acid, marginBottom:6 }}>WELCOME BACK, {(user.artist_name || user.artistName || "ARTIST").toUpperCase()}!</div>
             <div style={{ fontSize:13, color:T.chrome }}>
-              Upload your MP3s below and they'll start playing on your chosen station within 60 seconds.
+              Upload your MP3 or M4A files below and they'll start playing on your chosen station within 60 seconds.
             </div>
           </div>
         )}
