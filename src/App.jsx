@@ -127,12 +127,12 @@ const STREAM_URLS = {
 
 // Real station definitions — no fake listener counts
 const STATIONS = [
-  { id:1, name:"VNC Hip-Hop",   genre:"Hip-Hop",        mount:"/hiphop",    color:"red",   desc:"The hottest Hip-Hop hits" },
-  { id:2, name:"VNC Trap City", genre:"Trap",            mount:"/trap",      color:"amber", desc:"Pure trap, all day" },
-  { id:3, name:"VNC R&B Vibes", genre:"R&B / Soul",      mount:"/rnb",       color:"blue",  desc:"Smooth R&B for the culture" },
-  { id:4, name:"VNC Gospel",    genre:"Gospel / Praise", mount:"/gospel",    color:"green", desc:"Lift every voice" },
-  { id:5, name:"VNC Reggae",    genre:"Reggae",          mount:"/reggae",    color:"purple",desc:"One love, all vibes" },
-  { id:6, name:"VNC Old School",genre:"Old School",      mount:"/oldschool", color:"red",   desc:"90s & 2000s classics" },
+  { id:1, name:"VNC Hip-Hop",   genre:"Hip-Hop",        mount:"hiphop",    color:"red",   desc:"The hottest Hip-Hop hits",    poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044805_24fbf1b1-fca5-4779-8ef7-17cf92faf70b.png" },
+  { id:2, name:"VNC Trap City", genre:"Trap",            mount:"trap",      color:"amber", desc:"Pure trap, all day",          poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044809_f0a9adc6-ec3f-4aa0-9cea-7c25a05079a6.png" },
+  { id:3, name:"VNC R&B Vibes", genre:"R&B / Soul",      mount:"rnb",       color:"blue",  desc:"Smooth R&B for the culture",  poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044814_76a85692-8e04-48c0-9d20-7550051b32f0.png" },
+  { id:4, name:"VNC Gospel",    genre:"Gospel / Praise", mount:"gospel",    color:"green", desc:"Lift every voice",            poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044819_79bfebf2-c25e-4f8b-9a1e-4782a0a9c3e2.png" },
+  { id:5, name:"VNC Reggae",    genre:"Reggae",          mount:"reggae",    color:"purple",desc:"One love, all vibes",         poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044824_1f07d9bd-0d80-4052-8857-7ab4b6a1e817.png" },
+  { id:6, name:"VNC Old School",genre:"Old School",      mount:"oldschool", color:"red",   desc:"90s & 2000s classics",        poster:"https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_044830_4f73458b-8e99-400d-b4bf-84d99eee24ba.png" },
 ];
 
 // ============================================================
@@ -679,7 +679,7 @@ function parseTrackName(filename) {
 const STATION_FOLDER = { 1:"hiphop", 2:"trap", 3:"rnb", 4:"gospel", 5:"reggae", 6:"oldschool" };
 
 // ============================================================
-// LISTENER FRONTEND
+// LISTENER FRONTEND — Magazine × Poster Wall redesign
 // ============================================================
 function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const [favorites, setFavorites] = useState([1,3]);
@@ -690,6 +690,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const [installPrompt, setInstallPrompt] = useState(null);  // PWA install
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [showIosTip, setShowIosTip] = useState(false);
+  const [heroStation, setHeroStation] = useState(STATIONS[0]); // featured station in hero
 
   // ── PWA install prompt (Android / Desktop Chrome) ────────────
   useEffect(() => {
@@ -853,180 +854,309 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
     notify(favorites.includes(id)?"Removed from favorites":"Added to favorites ⭐");
   };
   const filtered = filter==="all"?STATIONS:filter==="favs"?STATIONS.filter(s=>favorites.includes(s.id)):STATIONS;
-
   const playingStation = STATIONS.find(s=>s.id===playing);
 
-  return (
-    <div style={{ minHeight:"100vh", background:T.black }}>
-      <div style={{ background:T.slate, borderBottom:`1px solid ${T.border}`, padding:"14px 20px" }}>
-        <div style={{ maxWidth:1100, margin:"0 auto", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-          <div>
-            <img src={LOGO} alt="VNC Radio" style={{width:90, height:90,objectFit:"contain"}}/>
-            <div style={{ fontSize:9, color:T.chrome, letterSpacing:3, marginTop:2 }}>SOUND THAT STAYS ON YOUR MIND.</div>
+  // ── Poster card: full-bleed AI artwork with editorial overlay ──
+  const PosterCard = ({ s }) => {
+    const isPlaying = playing === s.id;
+    const isFav = favorites.includes(s.id);
+    const isHero = heroStation?.id === s.id;
+    return (
+      <div
+        onClick={() => { setHeroStation(s); tuneIn(s.id); }}
+        style={{
+          position:"relative", borderRadius:16, overflow:"hidden", cursor:"pointer",
+          border: isPlaying ? `2px solid ${T.acid}` : `1px solid ${T.border}`,
+          boxShadow: isPlaying ? `0 0 32px ${T.acid}30` : "none",
+          transition:"all .25s",
+          minHeight:340,
+          background:T.black,
+        }}
+      >
+        {/* Full-bleed poster artwork */}
+        <img
+          src={s.poster}
+          alt={s.name}
+          style={{
+            position:"absolute", inset:0, width:"100%", height:"100%",
+            objectFit:"cover", objectPosition:"center",
+            filter: isPlaying ? "brightness(0.75)" : "brightness(0.55)",
+            transition:"filter .4s",
+          }}
+        />
+        {/* Gradient overlay — bottom to top, like a hand-posted street flyer */}
+        <div style={{
+          position:"absolute", inset:0,
+          background:"linear-gradient(to top, #000000ee 0%, #00000088 45%, transparent 100%)",
+        }}/>
+        {/* Top strip: genre tag + fav */}
+        <div style={{ position:"absolute", top:14, left:14, right:14, display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+          <span style={{
+            background:"#000000cc", border:`1px solid ${T.border}`,
+            color:T.chrome, fontSize:9, fontWeight:700, letterSpacing:2,
+            padding:"4px 10px", borderRadius:3, textTransform:"uppercase",
+          }}>{s.genre}</span>
+          <button
+            onClick={e => { e.stopPropagation(); toggleFav(s.id); }}
+            style={{ background:"#000000cc", border:`1px solid ${isFav?T.brain:T.border}`, borderRadius:"50%", width:34, height:34, fontSize:16, cursor:"pointer", color:isFav?T.brain:T.chrome, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}
+          >{isFav?"★":"☆"}</button>
+        </div>
+        {/* Playing indicator */}
+        {isPlaying && (
+          <div style={{ position:"absolute", top:14, left:"50%", transform:"translateX(-50%)" }}>
+            <div style={{ background:T.acid, color:T.black, fontSize:9, fontWeight:800, letterSpacing:2, padding:"4px 12px", borderRadius:3, display:"flex", gap:6, alignItems:"center" }}>
+              <span className="pulse" style={{ width:6, height:6, borderRadius:"50%", background:T.black, display:"inline-block" }}/>
+              ON AIR
+            </div>
           </div>
-          <div className="flex gap8">
-            {currentUser && <span style={{ fontSize:12, color:T.chrome }}>👤 {currentUser.name}</span>}
-            {subscribed ? (
+        )}
+        {/* Bottom content: editorial layout */}
+        <div style={{ position:"absolute", bottom:0, left:0, right:0, padding:"18px 18px 20px" }}>
+          {/* Now playing — compact pill */}
+          {isPlaying && nowPlaying && (
+            <div style={{
+              background:"#000000bb", border:`1px solid ${T.acid}44`,
+              borderRadius:6, padding:"6px 10px", marginBottom:10,
+              display:"flex", alignItems:"center", gap:8,
+            }}>
+              <Waveform bars={6} height={12} active={!buffering}/>
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ fontSize:12, fontWeight:800, fontFamily:"'Barlow Condensed',sans-serif", letterSpacing:.5, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", color:T.ivory }}>
+                  {nowPlaying.title}
+                  {nowPlaying.explicit && <span style={{ marginLeft:6, fontSize:8, background:T.border, color:T.chrome, borderRadius:2, padding:"1px 4px", verticalAlign:"middle" }}>E</span>}
+                </div>
+                <div style={{ fontSize:10, color:T.acid, fontWeight:600 }}>{nowPlaying.artist}</div>
+              </div>
+              <div style={{ fontSize:10, color:T.chrome, whiteSpace:"nowrap" }}>
+                {playlist.length > 1 ? `${trackIdx+1}/${playlist.length}` : ""}
+              </div>
+            </div>
+          )}
+          {/* Station name — big editorial headline */}
+          <div style={{
+            fontFamily:"'Barlow Condensed',sans-serif", fontWeight:900, fontSize:"clamp(26px,4vw,38px)",
+            letterSpacing:1, lineHeight:.95, textTransform:"uppercase", color:T.ivory,
+            textShadow:"0 2px 12px #000a",
+            marginBottom:4,
+          }}>{s.name}</div>
+          <div style={{ fontSize:11, color:T.chrome, letterSpacing:1, marginBottom:12 }}>{s.desc}</div>
+          {/* CTA row */}
+          <div style={{ display:"flex", gap:8 }} onClick={e => e.stopPropagation()}>
+            <button
+              onClick={() => tuneIn(s.id)}
+              style={{
+                flex:1, padding:"10px 0",
+                background: isPlaying ? T.acid : "rgba(0,0,0,0.7)",
+                color: isPlaying ? T.black : T.ivory,
+                border: isPlaying ? "none" : `1px solid #ffffff44`,
+                borderRadius:6, fontFamily:"'Barlow Condensed',sans-serif",
+                fontSize:14, fontWeight:800, letterSpacing:1, textTransform:"uppercase",
+                cursor:"pointer", transition:"all .2s",
+              }}
+            >
+              {isPlaying && (buffering || loadingPlaylist) ? "⟳ Loading…" : isPlaying ? "■ Stop" : "▶ Play"}
+            </button>
+            {isPlaying && playlist.length > 1 && (
               <>
-                <span className="tag tag-sub">👑 PRO MEMBER</span>
-                <button className="btn btn-ghost btn-sm" onClick={async () => {
-                  try {
-                    const res = await fetch("/api/customer-portal", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ userId: currentUser?.id }),
-                    });
-                    const { url, error } = await res.json();
-                    if (error) { notify("Portal error: " + error); return; }
-                    window.location.href = url;
-                  } catch { notify("Could not open billing portal"); }
-                }}>Manage Subscription</button>
+                <button onClick={skipPrev} style={{ background:"rgba(0,0,0,0.7)", border:"1px solid #ffffff44", color:T.ivory, borderRadius:6, padding:"10px 14px", fontSize:16, cursor:"pointer" }}>⏮</button>
+                <button onClick={skipNext} style={{ background:"rgba(0,0,0,0.7)", border:"1px solid #ffffff44", color:T.ivory, borderRadius:6, padding:"10px 14px", fontSize:16, cursor:"pointer" }}>⏭</button>
               </>
-            ) : (
-              <button className="btn btn-amber" onClick={() => setShowSub(true)}>Go Pro — Ad Free</button>
             )}
-            <button className="btn btn-ghost btn-sm" onClick={onBack}>← Back</button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ minHeight:"100vh", background:T.black, fontFamily:"'Inter',sans-serif" }}>
+
+      {/* ── STICKY TOP NAV ── */}
+      <div style={{
+        position:"sticky", top:0, zIndex:100,
+        background:"#111114ee", backdropFilter:"blur(12px)",
+        borderBottom:`1px solid ${T.border}`,
+        padding:"0 20px",
+      }}>
+        <div style={{ maxWidth:1200, margin:"0 auto", height:64, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+            <img src={LOGO} alt="VNC Radio" style={{ width:48, height:48, objectFit:"contain" }}/>
+            <div>
+              <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:900, fontSize:18, letterSpacing:1.5, lineHeight:1 }}>VNC RADIO</div>
+              <div style={{ fontSize:8, color:T.chrome, letterSpacing:3 }}>SOUND THAT STAYS ON YOUR MIND.</div>
+            </div>
+          </div>
+          <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+            {currentUser && <span style={{ fontSize:12, color:T.chrome }}>👤 {currentUser.name}</span>}
+            {subscribed
+              ? <span className="tag tag-sub">👑 PRO</span>
+              : <button className="btn btn-amber btn-sm" onClick={() => setShowSub(true)}>Go Pro $9.99</button>
+            }
+            <button className="btn btn-ghost btn-sm" onClick={onBack}>← Exit</button>
           </div>
         </div>
       </div>
 
-      {/* ── PWA Install Banner (Android/Desktop) ── */}
+      {/* ── PWA BANNERS ── */}
       {showInstallBanner && installPrompt && (
         <div style={{ background:`${T.acid}15`, borderBottom:`1px solid ${T.acid}44`, padding:"10px 20px", display:"flex", alignItems:"center", justifyContent:"center", gap:12, flexWrap:"wrap" }}>
-          <span style={{ fontSize:13 }}>📲 <strong>Install VNC Radio</strong> — listen without opening your browser</span>
+          <span style={{ fontSize:13 }}>📲 <strong>Install VNC Radio</strong> — keep music playing with the browser closed</span>
           <button className="btn btn-sm" style={{ background:T.acid, color:T.black, fontWeight:700 }} onClick={async () => {
-            installPrompt.prompt();
-            await installPrompt.userChoice;
-            setShowInstallBanner(false);
-            setInstallPrompt(null);
+            installPrompt.prompt(); await installPrompt.userChoice;
+            setShowInstallBanner(false); setInstallPrompt(null);
           }}>Add to Home Screen</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setShowInstallBanner(false)}>✕</button>
         </div>
       )}
-
-      {/* ── iOS Add to Home Screen tip ── */}
       {showIosTip && (
         <div style={{ background:`${T.acid}15`, borderBottom:`1px solid ${T.acid}44`, padding:"12px 20px", display:"flex", alignItems:"center", justifyContent:"center", gap:12, flexWrap:"wrap" }}>
-          <span style={{ fontSize:13 }}>📲 Tap <strong>Share ↑</strong> → <strong>"Add to Home Screen"</strong> to install VNC Radio and keep music playing</span>
+          <span style={{ fontSize:13 }}>📲 Tap <strong>Share ↑</strong> → <strong>"Add to Home Screen"</strong> to install VNC Radio</span>
           <button className="btn btn-ghost btn-sm" onClick={() => { try { localStorage.setItem('vnc-ios-tip','1'); } catch {} setShowIosTip(false); }}>Got it ✓</button>
         </div>
       )}
 
-      {!subscribed && (
-        <div style={{ background:`${T.brain}11`, borderBottom:`1px solid ${T.brain}33`, padding:"10px 20px", textAlign:"center" }}>
-          <span style={{ fontSize:12, color:T.brain }}>
-            👑 <strong>VNC Pro</strong> — Ad-free listening + exclusive content + giveaways for just $9.99/mo
-            <button className="btn btn-amber btn-sm" style={{ marginLeft:12 }} onClick={() => setShowSub(true)}>Upgrade Now</button>
-          </span>
-        </div>
-      )}
-
-      {/* ── NOW PLAYING BAR ── */}
+      {/* ── NOW PLAYING DOCK — anchored below nav when playing ── */}
       {playing && (
-        <div style={{ background:`linear-gradient(90deg,${T.acid}18,${T.acid}08)`, borderBottom:`1px solid ${T.acid}33`, padding:"12px 20px" }}>
-          <div style={{ maxWidth:1100, margin:"0 auto", display:"flex", alignItems:"center", gap:16, flexWrap:"wrap" }}>
-            {buffering || loadingPlaylist
-              ? <span className="tag tag-live pulse" style={{ background:T.brain, color:T.black, minWidth:90 }}>⟳ LOADING</span>
-              : <span className="tag tag-live pulse" style={{ minWidth:70 }}>● ON AIR</span>
-            }
-            <div style={{ display:"flex", flexDirection:"column", flex:1, minWidth:0 }}>
-              {nowPlaying ? (
+        <div style={{
+          background:`linear-gradient(90deg, ${T.black} 0%, #1c1c20 100%)`,
+          borderBottom:`2px solid ${T.acid}`,
+          padding:"10px 20px",
+        }}>
+          <div style={{ maxWidth:1200, margin:"0 auto", display:"flex", alignItems:"center", gap:14, flexWrap:"wrap" }}>
+            {/* Station mini-poster */}
+            <div style={{ width:40, height:40, borderRadius:6, overflow:"hidden", flexShrink:0 }}>
+              <img src={playingStation?.poster} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/>
+            </div>
+            {/* Track info */}
+            <div style={{ flex:1, minWidth:0 }}>
+              {buffering || loadingPlaylist ? (
+                <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:15, fontWeight:800, color:T.brain }} className="pulse">⟳ Loading station…</div>
+              ) : nowPlaying ? (
                 <>
-                  <div style={{ fontWeight:800, fontSize:15, letterSpacing:.3, fontFamily:"'Barlow Condensed',sans-serif", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                  <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:17, fontWeight:800, letterSpacing:.5, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
                     {nowPlaying.title}
-                    {nowPlaying.explicit && <span className="tag tag-off" style={{ marginLeft:6, fontSize:8, verticalAlign:"middle" }}>E</span>}
+                    {nowPlaying.explicit && <span style={{ marginLeft:6, fontSize:8, background:T.border, color:T.chrome, borderRadius:2, padding:"1px 4px", verticalAlign:"middle" }}>E</span>}
                   </div>
-                  <div style={{ fontSize:11, color:T.chrome, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-                    {nowPlaying.artist && <span style={{ color:T.acid }}>{nowPlaying.artist}</span>}
+                  <div style={{ fontSize:11, color:T.chrome }}>
+                    <span style={{ color:T.acid, fontWeight:600 }}>{nowPlaying.artist}</span>
                     {nowPlaying.artist && " · "}
-                    {playingStation?.name}
-                    {playlist.length > 1 && <span style={{ color:T.chrome, marginLeft:8 }}>({trackIdx+1}/{playlist.length})</span>}
+                    <span>{playingStation?.name}</span>
+                    {playlist.length > 1 && <span style={{ marginLeft:8 }}>({trackIdx+1}/{playlist.length})</span>}
                   </div>
                 </>
               ) : (
-                <div style={{ fontWeight:700 }}>{playingStation?.name}</div>
+                <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:800, fontSize:16 }}>{playingStation?.name}</div>
               )}
             </div>
-            {!buffering && nowPlaying && <Waveform bars={12} height={18}/>}
-            {/* Skip controls */}
+            {/* Waveform */}
+            {!buffering && nowPlaying && <Waveform bars={14} height={20}/>}
+            {/* Skip */}
             {playlist.length > 1 && (
-              <div className="flex gap4">
-                <button onClick={skipPrev} className="btn btn-ghost btn-sm" style={{ padding:"4px 10px", fontSize:16 }}>⏮</button>
-                <button onClick={skipNext} className="btn btn-ghost btn-sm" style={{ padding:"4px 10px", fontSize:16 }}>⏭</button>
+              <div style={{ display:"flex", gap:4 }}>
+                <button onClick={skipPrev} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.ivory, borderRadius:5, padding:"6px 12px", fontSize:15, cursor:"pointer" }}>⏮</button>
+                <button onClick={skipNext} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.ivory, borderRadius:5, padding:"6px 12px", fontSize:15, cursor:"pointer" }}>⏭</button>
               </div>
             )}
-            {/* Volume slider */}
-            <div className="flex gap8" style={{ alignItems:"center" }}>
-              <span style={{ fontSize:14 }}>{volume===0?"🔇":volume<0.4?"🔉":"🔊"}</span>
-              <input
-                type="range" min={0} max={1} step={0.02}
-                value={volume}
+            {/* Volume */}
+            <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+              <span style={{ fontSize:13, color:T.chrome }}>{volume===0?"🔇":volume<0.4?"🔉":"🔊"}</span>
+              <input type="range" min={0} max={1} step={0.02} value={volume}
                 onChange={e => setVolume(parseFloat(e.target.value))}
-                style={{ width:80, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none" }}
+                style={{ width:72, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none" }}
               />
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={stopAudio}>■ Stop</button>
+            <button onClick={stopAudio} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.chrome, borderRadius:5, padding:"6px 14px", fontSize:12, cursor:"pointer", fontFamily:"'Barlow Condensed',sans-serif", fontWeight:700, letterSpacing:1 }}>■ STOP</button>
           </div>
         </div>
       )}
 
-      <div style={{ maxWidth:1100, margin:"0 auto", padding:"24px 20px" }}>
-        <div className="flex gap8 mb16 wrap">
-          {["all","fm","favs"].map(f => (
-            <button key={f} className={`btn btn-sm ${filter===f?"btn-red":"btn-ghost"}`} onClick={() => setFilter(f)}>
-              {f==="all"?"All Stations":f==="fm"?"📡 FM Only":"⭐ Favorites"}
-            </button>
-          ))}
-          <div style={{ marginLeft:"auto", fontSize:12, color:T.chrome }} className="flex gap8">
-            <span className="pulse" style={{ width:8, height:8, borderRadius:"50%", background:T.green, display:"inline-block" }}/>
-            6 stations live
+      {/* ── HERO — full-width featured station ── */}
+      {heroStation && (
+        <div style={{ position:"relative", height:"clamp(360px, 50vw, 520px)", overflow:"hidden" }}>
+          <img
+            src={heroStation.poster}
+            alt={heroStation.name}
+            style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", objectPosition:"center top", filter:"brightness(0.5)" }}
+          />
+          {/* editorial scan-line texture */}
+          <div style={{ position:"absolute", inset:0, backgroundImage:"repeating-linear-gradient(0deg, transparent, transparent 2px, #00000018 2px, #00000018 4px)", pointerEvents:"none" }}/>
+          <div style={{ position:"absolute", inset:0, background:"linear-gradient(to right, #000000cc 0%, #00000066 50%, transparent 100%)" }}/>
+          <div style={{ position:"absolute", inset:0, background:"linear-gradient(to top, #111114 0%, transparent 50%)" }}/>
+          <div style={{ position:"absolute", bottom:0, left:0, right:0, padding:"clamp(24px,4vw,56px)", maxWidth:700 }}>
+            <div style={{ fontSize:9, letterSpacing:4, color:T.acid, fontWeight:700, marginBottom:12, textTransform:"uppercase" }}>
+              {playing === heroStation.id ? "● NOW STREAMING" : "FEATURED STATION"}
+            </div>
+            <h1 style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:900, fontSize:"clamp(44px,8vw,88px)", lineHeight:.9, letterSpacing:-1, textTransform:"uppercase", marginBottom:8, color:T.ivory }}>
+              {heroStation.name.replace("VNC ","")}<br/>
+              <span style={{ color:T.brain, fontSize:"0.65em" }}>VNC RADIO</span>
+            </h1>
+            <p style={{ fontSize:14, color:"#aaaaaa", marginBottom:20, maxWidth:420 }}>{heroStation.desc}</p>
+            <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
+              <button
+                onClick={() => tuneIn(heroStation.id)}
+                style={{ background: playing===heroStation.id ? T.acid : T.brain, color:T.black, border:"none", borderRadius:6, padding:"13px 28px", fontFamily:"'Barlow Condensed',sans-serif", fontWeight:800, fontSize:16, letterSpacing:1, cursor:"pointer", textTransform:"uppercase" }}
+              >
+                {playing===heroStation.id ? (buffering?"⟳ Loading…":"■ Playing") : "▶ Tune In"}
+              </button>
+              {playing===heroStation.id && playlist.length>1 && (
+                <button onClick={skipNext} style={{ background:"transparent", border:"1px solid #ffffff44", color:T.ivory, borderRadius:6, padding:"13px 20px", fontSize:18, cursor:"pointer" }}>⏭</button>
+              )}
+            </div>
+          </div>
+          {/* Station count badge */}
+          <div style={{ position:"absolute", top:20, right:20, display:"flex", alignItems:"center", gap:8 }}>
+            <span className="pulse" style={{ width:8, height:8, borderRadius:"50%", background:T.acid, display:"inline-block" }}/>
+            <span style={{ fontSize:10, color:T.acid, letterSpacing:2, fontWeight:700 }}>6 STATIONS LIVE</span>
           </div>
         </div>
+      )}
 
-        <div className="grid3 mb24">
-          {filtered.map(s => {
-            const isPlaying = playing === s.id;
-            return (
-            <div key={s.id} className={`station-card ${s.color} ${favorites.includes(s.id)?"favorited":""}`} onClick={() => tuneIn(s.id)}>
-              <div style={{ display:"flex", justifyContent:"space-between", marginBottom:12 }}>
-                <div>
-                  <div className="bebas" style={{ fontSize:20, letterSpacing:2 }}>{s.name}</div>
-                  <div style={{ fontSize:11, color:T.chrome }}>{s.genre}</div>
-                </div>
-                <div className="flex gap4" style={{ flexDirection:"column", alignItems:"flex-end" }}>
-                  <span className="tag tag-live pulse" style={{ fontSize:9 }}>LIVE</span>
-                </div>
-              </div>
-              {/* Now playing on this card */}
-              {isPlaying && nowPlaying ? (
-                <div style={{ background:`${T.acid}10`, border:`1px solid ${T.acid}33`, borderRadius:8, padding:"8px 10px", marginBottom:10 }}>
-                  <div style={{ fontSize:11, color:T.acid, fontWeight:700, letterSpacing:.5, marginBottom:2 }}>NOW PLAYING</div>
-                  <div style={{ fontSize:13, fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{nowPlaying.title}</div>
-                  <div style={{ fontSize:11, color:T.chrome }}>{nowPlaying.artist}</div>
-                </div>
-              ) : (
-                <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>{s.desc}</div>
-              )}
-              <div className="flex sb" style={{ marginBottom:12 }}>
-                <Waveform bars={10} height={20} active={isPlaying && !buffering}/>
-              </div>
-              <div className="flex gap8" onClick={e=>e.stopPropagation()}>
-                <button
-                  className={`btn btn-sm ${isPlaying?"btn-red":"btn-ghost"}`}
-                  style={{ flex:1 }}
-                  onClick={() => tuneIn(s.id)}
-                >
-                  {isPlaying && (buffering || loadingPlaylist) ? "⟳ Loading…" : isPlaying ? "■ Playing" : "▶ Tune In"}
-                </button>
-                <button className={`btn btn-sm ${favorites.includes(s.id)?"btn-amber":"btn-ghost"}`} onClick={() => toggleFav(s.id)}>{favorites.includes(s.id)?"★":"☆"}</button>
-                <button className="btn btn-ghost btn-sm" onClick={() => notify(`Sharing ${s.name} — VNC watermark applied! 🎙️`)}>↗</button>
-              </div>
-            </div>
-            );
-          })}
+      {/* ── FILTER ROW ── */}
+      <div style={{ padding:"20px 20px 0", maxWidth:1200, margin:"0 auto" }}>
+        <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", paddingBottom:16, borderBottom:`1px solid ${T.border}` }}>
+          <span style={{ fontSize:11, color:T.chrome, letterSpacing:2, fontWeight:700, marginRight:4 }}>STATIONS</span>
+          {["all","favs"].map(f => (
+            <button key={f} onClick={() => setFilter(f)} style={{
+              background: filter===f ? T.acid : "transparent",
+              color: filter===f ? T.black : T.chrome,
+              border: `1px solid ${filter===f ? T.acid : T.border}`,
+              borderRadius:4, padding:"5px 14px", fontSize:11, fontWeight:700,
+              letterSpacing:1, textTransform:"uppercase", cursor:"pointer",
+              fontFamily:"'Barlow Condensed',sans-serif",
+            }}>
+              {f==="all" ? "All" : "⭐ Favorites"}
+            </button>
+          ))}
+          {!subscribed && (
+            <button onClick={() => setShowSub(true)} style={{ marginLeft:"auto", background:"transparent", border:`1px solid ${T.brain}66`, borderRadius:4, padding:"5px 14px", fontSize:11, fontWeight:700, letterSpacing:1, color:T.brain, cursor:"pointer", fontFamily:"'Barlow Condensed',sans-serif" }}>
+              👑 GO PRO — AD FREE
+            </button>
+          )}
         </div>
       </div>
 
+      {/* ── POSTER GRID — the main station wall ── */}
+      <div style={{ maxWidth:1200, margin:"0 auto", padding:"24px 20px 60px" }}>
+        {/* Large featured pair + side column layout for 6 cards */}
+        <div style={{
+          display:"grid",
+          gridTemplateColumns:"repeat(auto-fill, minmax(280px, 1fr))",
+          gap:20,
+        }}>
+          {filtered.map(s => <PosterCard key={s.id} s={s}/>)}
+        </div>
+
+        {filtered.length === 0 && (
+          <div style={{ textAlign:"center", padding:"60px 20px", color:T.chrome }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>⭐</div>
+            <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:22, fontWeight:800, letterSpacing:2 }}>NO FAVORITES YET</div>
+            <div style={{ fontSize:13, marginTop:6 }}>Tap the ☆ on any station to save it here</div>
+            <button className="btn btn-ghost mt16" onClick={() => setFilter("all")}>View All Stations</button>
+          </div>
+        )}
+      </div>
+
+      {/* ── PRO MODAL ── */}
       {showSub && (
         <div className="modal-overlay">
           <div className="modal-box">
@@ -1061,7 +1191,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
                 </button>
               </div>
             </div>
-            <div style={{ fontSize:11, color:T.chrome, textAlign:"center" }}>Cancel anytime · Stripe-powered payments (coming soon)</div>
+            <div style={{ fontSize:11, color:T.chrome, textAlign:"center" }}>Cancel anytime · Stripe-powered payments</div>
           </div>
         </div>
       )}
