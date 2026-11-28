@@ -1468,33 +1468,180 @@ function ArtistUpload({ user, notify, artistId }) {
       )}
 
       {/* Tracks already on this station */}
-      <div className="card">
-        <div className="flex sb mb12">
-          <div className="section-title" style={{ marginBottom:0 }}>TRACKS ON {STATION_OPTIONS.find(s=>s.value===station)?.label.split("—")[0].trim().toUpperCase()}</div>
-          <button className="btn btn-ghost btn-sm" onClick={loadMyTracks}>↻ Refresh</button>
-        </div>
-        {loadingTracks ? (
-          <div style={{ textAlign:"center", padding:"20px 0", color:T.chrome, fontSize:13 }}>Loading…</div>
-        ) : myTracks.length === 0 ? (
-          <div style={{ textAlign:"center", padding:"24px 0", color:T.chrome }}>
-            <div style={{ fontSize:32, marginBottom:8 }}>📂</div>
-            <div style={{ fontSize:13 }}>No tracks on this station yet. Upload some above!</div>
-          </div>
-        ) : (
-          <div>
-            {myTracks.map((t,i) => (
-              <div key={i} className="flex sb" style={{ padding:"9px 0", borderBottom:`1px solid ${T.border}22`, fontSize:13 }}>
-                <div className="flex gap8">
-                  <span style={{ color:T.acid }}>🎵</span>
-                  <span>{t.name}</span>
-                </div>
-                <span style={{ fontSize:11, color:T.chrome }}>{t.metadata?.size ? (t.metadata.size/1024/1024).toFixed(1)+" MB" : ""}</span>
-              </div>
-            ))}
-            <div style={{ fontSize:11, color:T.chrome, marginTop:8 }}>{myTracks.length} track{myTracks.length!==1?"s":""} in this station folder</div>
-          </div>
-        )}
+      <TrackList station={station} myTracks={myTracks} loadingTracks={loadingTracks} loadMyTracks={loadMyTracks} notify={notify} user={user} STATION_OPTIONS={STATION_OPTIONS} />
+    </div>
+  );
+}
+
+function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, user, STATION_OPTIONS }) {
+  const [editingTrack, setEditingTrack] = useState(null); // track object being edited
+  const [editMeta, setEditMeta] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [deletingTrack, setDeletingTrack] = useState(null);
+
+  const openEdit = (t) => {
+    // Parse existing filename back into fields: ArtistName--Title--Year[_E].mp3
+    const base = t.name.replace(/\.mp3$/i, "");
+    const parts = base.split("--");
+    const yearExplicit = parts[2] || "";
+    const isExplicit = yearExplicit.endsWith("_E");
+    const year = yearExplicit.replace(/_E$/, "");
+    const titlePart = parts[1] || base;
+    const featMatch = titlePart.match(/^(.+?)_feat_(.+)$/);
+    const title = featMatch ? featMatch[1].replace(/_/g," ") : titlePart.replace(/_/g," ");
+    const featuring = featMatch ? featMatch[2].replace(/_/g," ") : "";
+    setEditMeta({
+      title: title || base,
+      featuring,
+      year: year || String(new Date().getFullYear()),
+      explicit: isExplicit ? "Explicit" : "Clean",
+      mood: "",
+      label: user.label || "Independent",
+      isrc: "",
+      album: "",
+    });
+    setEditingTrack(t);
+  };
+
+  const saveEdit = async () => {
+    if (!editMeta.title.trim()) return;
+    setSaving(true);
+    try {
+      const artistSlug = (user.artist_name||"artist").replace(/[^a-zA-Z0-9]/g,"_");
+      const titleSlug = editMeta.title.trim().replace(/[^a-zA-Z0-9]/g,"_");
+      const featSlug = editMeta.featuring ? "_feat_" + editMeta.featuring.replace(/[^a-zA-Z0-9]/g,"_") : "";
+      const explicitTag = editMeta.explicit === "Explicit" ? "_E" : "";
+      const newName = `${artistSlug}--${titleSlug}${featSlug}--${editMeta.year}${explicitTag}.mp3`;
+      const oldPath = `${station}/${editingTrack.name}`;
+      const newPath = `${station}/${newName}`;
+
+      if (oldPath !== newPath) {
+        // Copy to new path, then delete old
+        const { error: copyErr } = await supabase.storage.from("radio-tracks").copy(oldPath, newPath);
+        if (copyErr) throw copyErr;
+        await supabase.storage.from("radio-tracks").remove([oldPath]);
+      }
+      notify("Track updated ✓");
+      setEditingTrack(null);
+      loadMyTracks();
+    } catch (err) {
+      notify("Error: " + err.message);
+    }
+    setSaving(false);
+  };
+
+  const deleteTrack = async (t) => {
+    setDeletingTrack(t.name);
+    try {
+      const { error } = await supabase.storage.from("radio-tracks").remove([`${station}/${t.name}`]);
+      if (error) throw error;
+      notify("Track removed");
+      loadMyTracks();
+    } catch (err) {
+      notify("Error: " + err.message);
+    }
+    setDeletingTrack(null);
+  };
+
+  const EM = (k,v) => setEditMeta(p=>({...p,[k]:v}));
+
+  return (
+    <div className="card">
+      <div className="flex sb mb12">
+        <div className="section-title" style={{ marginBottom:0 }}>TRACKS ON {STATION_OPTIONS.find(s=>s.value===station)?.label.split("—")[0].trim().toUpperCase()}</div>
+        <button className="btn btn-ghost btn-sm" onClick={loadMyTracks}>↻ Refresh</button>
       </div>
+      {loadingTracks ? (
+        <div style={{ textAlign:"center", padding:"20px 0", color:T.chrome, fontSize:13 }}>Loading…</div>
+      ) : myTracks.length === 0 ? (
+        <div style={{ textAlign:"center", padding:"24px 0", color:T.chrome }}>
+          <div style={{ fontSize:32, marginBottom:8 }}>📂</div>
+          <div style={{ fontSize:13 }}>No tracks on this station yet. Upload some above!</div>
+        </div>
+      ) : (
+        <div>
+          {myTracks.map((t,i) => (
+            <div key={i}>
+              {editingTrack?.name === t.name ? (
+                <div style={{ background:"#17171b", border:`1px solid ${T.acid}44`, borderRadius:12, padding:16, marginBottom:8 }}>
+                  <div style={{ fontSize:11, color:T.acid, letterSpacing:1, marginBottom:12 }}>EDITING: {t.name}</div>
+                  <div style={{ display:"grid", gap:10 }}>
+                    <div>
+                      <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>TRACK TITLE *</label>
+                      <input value={editMeta.title} onChange={e=>EM("title",e.target.value)} style={{ width:"100%", boxSizing:"border-box" }}/>
+                    </div>
+                    <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+                      <div>
+                        <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>FEATURING</label>
+                        <input value={editMeta.featuring} onChange={e=>EM("featuring",e.target.value)} placeholder="feat. Artist"/>
+                      </div>
+                      <div>
+                        <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>ALBUM / EP</label>
+                        <input value={editMeta.album} onChange={e=>EM("album",e.target.value)} placeholder="Album name"/>
+                      </div>
+                    </div>
+                    <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
+                      <div>
+                        <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>YEAR</label>
+                        <input value={editMeta.year} onChange={e=>EM("year",e.target.value)} maxLength={4}/>
+                      </div>
+                      <div>
+                        <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>CONTENT</label>
+                        <select value={editMeta.explicit} onChange={e=>EM("explicit",e.target.value)} style={{width:"100%"}}>
+                          {EXPLICIT_OPTIONS.map(o=><option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>MOOD</label>
+                        <select value={editMeta.mood} onChange={e=>EM("mood",e.target.value)} style={{width:"100%"}}>
+                          <option value="">— select —</option>
+                          {MOOD_OPTIONS.map(o=><option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+                      <div>
+                        <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>LABEL</label>
+                        <input value={editMeta.label} onChange={e=>EM("label",e.target.value)}/>
+                      </div>
+                      <div>
+                        <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>ISRC</label>
+                        <input value={editMeta.isrc} onChange={e=>EM("isrc",e.target.value)} placeholder="US-XXX-YY-NNNNN"/>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex gap8" style={{ marginTop:14 }}>
+                    <button className="btn btn-red btn-sm" onClick={saveEdit} disabled={saving} style={{ flex:1 }}>
+                      {saving ? "Saving…" : "Save Changes ✓"}
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={()=>setEditingTrack(null)}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex sb" style={{ padding:"10px 0", borderBottom:`1px solid ${T.border}22`, fontSize:13, alignItems:"center" }}>
+                  <div className="flex gap8" style={{ flex:1, minWidth:0 }}>
+                    <span style={{ color:T.acid }}>🎵</span>
+                    <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{t.name}</span>
+                  </div>
+                  <div className="flex gap6" style={{ marginLeft:8, flexShrink:0 }}>
+                    <span style={{ fontSize:11, color:T.chrome }}>{t.metadata?.size ? (t.metadata.size/1024/1024).toFixed(1)+" MB" : ""}</span>
+                    <button
+                      onClick={() => openEdit(t)}
+                      style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:6, padding:"3px 10px", fontSize:11, color:T.ivory, cursor:"pointer" }}
+                    >✏️ Edit</button>
+                    <button
+                      onClick={() => { if(window.confirm("Remove this track from the station?")) deleteTrack(t); }}
+                      disabled={deletingTrack===t.name}
+                      style={{ background:"none", border:`1px solid #ff444444`, borderRadius:6, padding:"3px 10px", fontSize:11, color:"#ff6b6b", cursor:"pointer" }}
+                    >{deletingTrack===t.name?"…":"🗑"}</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+          <div style={{ fontSize:11, color:T.chrome, marginTop:8 }}>{myTracks.length} track{myTracks.length!==1?"s":""} in this station folder</div>
+        </div>
+      )}
     </div>
   );
 }
