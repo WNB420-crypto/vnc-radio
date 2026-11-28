@@ -455,7 +455,7 @@ function ArtistPortal({ notify, users, adminCreds, onRefreshUsers }) {
       <div className="flex sb mb16">
         <div>
           <div className="bebas" style={{ fontSize:22 }}>ARTIST PORTAL</div>
-          <div style={{ fontSize:12, color:T.chrome }}>{users.artists.length} registered · {pendingArtists.length} pending approval · <span style={{color:T.acid,cursor:'pointer'}} onClick={async()=>{try{const r=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser:adminCreds?.user,adminPass:adminCreds?.pass})});const d=await r.json();alert('Artists: '+JSON.stringify(d.artists?.map(a=>a.artist_name||a.name)));}catch(e){alert('Error: '+e.message);}}}>🔍 Debug</span></div>
+          <div style={{ fontSize:12, color:T.chrome }}>{users.artists.length} registered · {pendingArtists.length} pending approval · <span style={{color:T.acid,cursor:'pointer'}} onClick={async()=>{try{const r=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser:adminCreds?.user,adminPass:adminCreds?.pass})});const d=await r.json();alert('creds='+adminCreds?.user+' resp='+JSON.stringify(d).slice(0,200));}catch(e){alert('Error: '+e.message);}}}>🔍 Debug</span></div>
         </div>
         <div className="flex gap8">
           <button className="btn btn-ghost btn-sm" onClick={() => { onRefreshUsers?.(); notify("Refreshing artist list..."); }}>↻ Refresh</button>
