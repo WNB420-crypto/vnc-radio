@@ -247,11 +247,12 @@ http.createServer(async (req, res) => {
         jsonRes(res, 401, { error: 'Unauthorized' }); return;
       }
       if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
-      const [{ data: listeners }, { data: artists }] = await Promise.all([
+      const [listenersRes, artistsRes] = await Promise.all([
         supabaseAdmin.from('listeners').select('*'),
         supabaseAdmin.from('artists').select('*'),
       ]);
-      jsonRes(res, 200, { listeners: listeners || [], artists: artists || [] });
+      console.log('[admin-data] artists result:', JSON.stringify(artistsRes));
+      jsonRes(res, 200, { listeners: listenersRes.data || [], artists: artistsRes.data || [] });
     } catch (err) {
       jsonRes(res, 500, { error: err.message });
     }
