@@ -458,6 +458,7 @@ function ArtistPortal({ notify, users, adminCreds, onRefreshUsers }) {
           <div style={{ fontSize:12, color:T.chrome }}>{users.artists.length} registered · {pendingArtists.length} pending approval</div>
         </div>
         <div className="flex gap8">
+          <button className="btn btn-ghost btn-sm" onClick={() => { onRefreshUsers?.(); notify("Refreshing artist list..."); }}>↻ Refresh</button>
           <button className="btn btn-red" onClick={() => setShowAdd(!showAdd)}>+ Add Artist</button>
         </div>
       </div>
@@ -1565,11 +1566,30 @@ export default function App() {
   };
 
   const onRegisterArtist = async (data) => {
+    // 1. Create auth account
     const { data: authData, error } = await supabase.auth.signUp({ email: data.email, password: data.pass });
     if (error) return { ok: false, msg: error.message };
-    const profile = { id: authData.user.id, artist_name: data.artistName, name: data.name || data.artistName, genre: data.genre, label: data.label || "Independent" };
-    await supabase.from("artists").insert(profile);
-    setCurrentUser({ ...profile, email: data.email });
+    const userId = authData.user?.id;
+    if (!userId) return { ok: false, msg: "Account creation failed. Try again." };
+    // 2. Insert profile via server (service role bypasses RLS)
+    try {
+      await fetch("/api/register-artist-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          artistName: data.artistName,
+          name: data.name || data.artistName,
+          genre: data.genre,
+          label: data.label || "Independent",
+          email: data.email,
+        }),
+      });
+    } catch {
+      // Non-fatal — auth account exists, profile can be created later
+    }
+    const profile = { id: userId, artist_name: data.artistName, name: data.name || data.artistName, genre: data.genre, label: data.label || "Independent", status: "pending", email: data.email };
+    setCurrentUser({ ...profile });
     setView("artist-dash");
     notify("Application submitted! Welcome to VNC Radio 🎤");
     return { ok: true };
