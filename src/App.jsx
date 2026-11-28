@@ -105,7 +105,7 @@ const css = `
 `;
 
 // ============================================================
-// MOCK DATA
+// STREAM URLS & STATION DEFINITIONS
 // ============================================================
 // ─── STREAM URLS ─────────────────────────────────────────────
 // Replace these with your actual Icecast mountpoint URLs.
@@ -125,38 +125,14 @@ const STREAM_URLS = {
   6: "https://vnc-icecast-production.up.railway.app/oldschool",// VNC Old School
 };
 
+// Real station definitions — no fake listener counts
 const STATIONS = [
-  { id:1, name:"VNC Hot 97", genre:"Hip-Hop / R&B", freq:"97.3 FM", color:"red", listeners:2847, city:"Atlanta, GA", live:true, fm:true, desc:"The hottest hits from the A", dj:"DJ Stackz" },
-  { id:2, name:"VNC Trap City", genre:"Trap / Street", freq:"Online", color:"amber", listeners:1203, city:"Houston, TX", live:true, fm:false, desc:"Pure trap, all day every day", dj:"Lil Trap God" },
-  { id:3, name:"VNC R&B Vibes", genre:"R&B / Soul", freq:"102.7 FM", color:"blue", listeners:3421, city:"Chicago, IL", live:true, fm:true, desc:"Smooth R&B for the culture", dj:"Silky Smooth" },
-  { id:4, name:"VNC Gospel Hour", genre:"Gospel / Praise", freq:"Online", color:"green", listeners:891, city:"Memphis, TN", live:false, fm:false, desc:"Lift every voice", dj:"Minister Ray" },
-  { id:5, name:"VNC Reggae Wave", genre:"Reggae / Dancehall", freq:"Online", color:"purple", listeners:567, city:"Miami, FL", live:true, fm:false, desc:"One love, all vibes", dj:"Irie Dan" },
-  { id:6, name:"VNC Old School", genre:"Classic Hip-Hop", freq:"88.1 FM", color:"red", listeners:1988, city:"New York, NY", live:true, fm:true, desc:"90s & 2000s classics nonstop", dj:"Big Flex" },
-];
-
-const LISTENER_DATA = [
-  { city:"Atlanta, GA", count:1247, station:"VNC Hot 97", sub:true },
-  { city:"Chicago, IL", count:983, station:"VNC R&B Vibes", sub:true },
-  { city:"Houston, TX", count:856, station:"VNC Trap City", sub:false },
-  { city:"New York, NY", count:1102, station:"VNC Old School", sub:true },
-  { city:"Miami, FL", count:432, station:"VNC Reggae Wave", sub:false },
-  { city:"Los Angeles, CA", count:671, station:"VNC Hot 97", sub:true },
-  { city:"Memphis, TN", count:298, station:"VNC Gospel Hour", sub:false },
-  { city:"Dallas, TX", count:512, station:"VNC Trap City", sub:true },
-];
-
-const ADS = [
-  { id:1, brand:"NikeAir Pro", type:"Audio 30s", station:"VNC Hot 97", plays:4200, revenue:12600, ctr:"8.4%", status:"active" },
-  { id:2, brand:"Sprite Zero", type:"Audio 15s", station:"VNC Trap City", plays:2800, revenue:5600, ctr:"6.1%", status:"active" },
-  { id:3, brand:"Cash App", type:"Audio 30s", station:"All Stations", plays:9100, revenue:27300, ctr:"11.2%", status:"active" },
-  { id:4, brand:"Hennessy VS", type:"Sponsorship", station:"VNC Old School", plays:1400, revenue:8400, ctr:"7.8%", status:"paused" },
-];
-
-const SUPPORT_TICKETS = [
-  { id:"TK-001", user:"Marcus T.", issue:"Can't access premium content", station:"VNC R&B Vibes", priority:"high", status:"open", time:"2h ago" },
-  { id:"TK-002", user:"Destiny M.", issue:"Audio cutting out on mobile", station:"VNC Hot 97", priority:"medium", status:"open", time:"4h ago" },
-  { id:"TK-003", user:"Jerome K.", issue:"Payment declined", station:"All", priority:"high", status:"resolved", time:"1d ago" },
-  { id:"TK-004", user:"Tiffany B.", issue:"Can't find favorite station", station:"VNC Trap City", priority:"low", status:"open", time:"6h ago" },
+  { id:1, name:"VNC Hip-Hop",   genre:"Hip-Hop",        mount:"/hiphop",    color:"red",   desc:"The hottest Hip-Hop hits" },
+  { id:2, name:"VNC Trap City", genre:"Trap",            mount:"/trap",      color:"amber", desc:"Pure trap, all day" },
+  { id:3, name:"VNC R&B Vibes", genre:"R&B / Soul",      mount:"/rnb",       color:"blue",  desc:"Smooth R&B for the culture" },
+  { id:4, name:"VNC Gospel",    genre:"Gospel / Praise", mount:"/gospel",    color:"green", desc:"Lift every voice" },
+  { id:5, name:"VNC Reggae",    genre:"Reggae",          mount:"/reggae",    color:"purple",desc:"One love, all vibes" },
+  { id:6, name:"VNC Old School",genre:"Old School",      mount:"/oldschool", color:"red",   desc:"90s & 2000s classics" },
 ];
 
 // ============================================================
@@ -302,30 +278,26 @@ function AdminOverview({ users }) {
           {STATIONS.map(s => (
             <div key={s.id} className="flex sb mb8" style={{ padding:"8px 0", borderBottom:`1px solid ${T.border}22` }}>
               <div className="flex gap8">
-                <div style={{ width:8, height:8, borderRadius:"50%", background:s.live?T.green:T.border, marginTop:4 }} className={s.live?"pulse":""}/>
+                <div style={{ width:8, height:8, borderRadius:"50%", background:T.green, marginTop:4 }} className="pulse"/>
                 <div>
                   <div style={{ fontWeight:600, fontSize:13 }}>{s.name}</div>
-                  <div style={{ fontSize:11, color:T.chrome }}>{s.genre} · {s.dj}</div>
+                  <div style={{ fontSize:11, color:T.chrome }}>{s.genre}</div>
                 </div>
               </div>
               <div className="flex gap8">
-                <Waveform bars={8} height={20} active={s.live}/>
-                <div className="mono" style={{ fontSize:12 }}>{s.listeners.toLocaleString()}</div>
+                <Waveform bars={8} height={20} active={true}/>
+                <span className="tag tag-on" style={{ fontSize:9 }}>LIVE</span>
               </div>
             </div>
           ))}
         </div>
         <div className="card">
-          <div className="section-title">LISTENER MAP — TOP CITIES</div>
-          {LISTENER_DATA.map((l,i) => (
-            <div key={i} className="mb8">
-              <div className="flex sb" style={{ marginBottom:3 }}>
-                <div style={{ fontSize:12 }}>{l.city}</div>
-                <div className="mono" style={{ fontSize:12, color:T.chrome }}>{l.count.toLocaleString()}</div>
-              </div>
-              <ProgressBar val={l.count} max={1300} color={l.sub?T.brain:T.blue}/>
-            </div>
-          ))}
+          <div className="section-title">LISTENER ANALYTICS</div>
+          <div style={{ color:T.chrome, fontSize:13, textAlign:"center", padding:"32px 0" }}>
+            <div style={{ fontSize:28, marginBottom:8 }}>📊</div>
+            <div>Listener data will appear here</div>
+            <div style={{ fontSize:11, marginTop:4 }}>as your audience grows</div>
+          </div>
         </div>
       </div>
       <div className="grid2 mb16">
@@ -361,59 +333,35 @@ function AdminOverview({ users }) {
         </div>
       </div>
       <div className="card">
-        <div className="section-title">TOP PERFORMING ADS</div>
-        <table>
-          <thead><tr><th>Brand</th><th>Type</th><th>Station</th><th>Plays</th><th>Revenue</th><th>CTR</th><th>Status</th></tr></thead>
-          <tbody>
-            {ADS.map(a => (
-              <tr key={a.id}>
-                <td style={{ fontWeight:600 }}>{a.brand}</td>
-                <td style={{ color:T.chrome }}>{a.type}</td>
-                <td>{a.station}</td>
-                <td className="mono">{a.plays.toLocaleString()}</td>
-                <td className="mono" style={{ color:T.green }}>${a.revenue.toLocaleString()}</td>
-                <td className="mono" style={{ color:T.brain }}>{a.ctr}</td>
-                <td><span className={`tag ${a.status==="active"?"tag-on":"tag-off"}`}>{a.status}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="section-title">AD CAMPAIGNS</div>
+        <div style={{ color:T.chrome, fontSize:13, textAlign:"center", padding:"32px 0" }}>
+          <div style={{ fontSize:28, marginBottom:8 }}>💼</div>
+          <div>No active ad campaigns yet</div>
+          <div style={{ fontSize:11, marginTop:4 }}>Use the Ad Manager to set up brand partnerships</div>
+        </div>
       </div>
     </div>
   );
 }
 
 function StationManager({ notify }) {
-  const [stations, setStations] = useState(STATIONS);
-  const [form, setForm] = useState({ name:"", genre:"", freq:"", city:"", dj:"", desc:"", fm:false });
-  const [showForm, setShowForm] = useState(false);
-  const toggleLive = id => { setStations(prev => prev.map(s => s.id===id?{...s,live:!s.live}:s)); notify("Station status updated"); };
   return (
     <div className="fade-in">
       <div className="flex sb mb16">
         <div className="bebas" style={{ fontSize:22 }}>STATION MANAGER</div>
-        <button className="btn btn-red" onClick={() => setShowForm(!showForm)}>+ Add Station</button>
+        <span className="tag tag-on">6 Stations Active</span>
       </div>
-      {showForm && (
-        <div className="card mb16 fade-in">
-          <div className="section-title">NEW STATION</div>
-          <div className="grid2">
-            <div><label>Station Name</label><input value={form.name} onChange={e => setForm({...form,name:e.target.value})} placeholder="VNC Station Name"/></div>
-            <div><label>Genre</label><input value={form.genre} onChange={e => setForm({...form,genre:e.target.value})} placeholder="Hip-Hop / R&B"/></div>
-            <div><label>Frequency / Type</label><input value={form.freq} onChange={e => setForm({...form,freq:e.target.value})} placeholder="98.7 FM or Online"/></div>
-            <div><label>Base City</label><input value={form.city} onChange={e => setForm({...form,city:e.target.value})} placeholder="Atlanta, GA"/></div>
-            <div><label>Head DJ</label><input value={form.dj} onChange={e => setForm({...form,dj:e.target.value})} placeholder="DJ Name"/></div>
-            <div><label>Description</label><input value={form.desc} onChange={e => setForm({...form,desc:e.target.value})} placeholder="Station tagline..."/></div>
+      <div className="card mb16" style={{ background:`${T.acid}09`, border:`1px solid ${T.acid}33` }}>
+        <div className="flex gap8">
+          <span style={{ fontSize:20 }}>🎙️</span>
+          <div>
+            <div style={{ fontWeight:700, fontSize:14 }}>All 6 VNC Radio stations are streaming via Liquidsoap + Icecast</div>
+            <div style={{ fontSize:12, color:T.chrome }}>Upload MP3s to Supabase Storage buckets to populate each station</div>
           </div>
-          <div className="flex gap8 mt12">
-            <label className="switch"><input type="checkbox" checked={form.fm} onChange={e => setForm({...form,fm:e.target.checked})}/><span className="slider"/></label>
-            <span style={{ fontSize:13 }}>FM Broadcast Enabled</span>
-          </div>
-          <button className="btn btn-red mt12" onClick={() => { notify("Station created!"); setShowForm(false); }}>Create Station</button>
         </div>
-      )}
+      </div>
       <div className="grid2">
-        {stations.map(s => (
+        {STATIONS.map(s => (
           <div key={s.id} className="card card-hover">
             <div className="flex sb mb8">
               <div>
@@ -421,22 +369,23 @@ function StationManager({ notify }) {
                 <div style={{ fontSize:11, color:T.chrome }}>{s.genre}</div>
               </div>
               <div className="flex gap8">
-                {s.fm && <span className="tag tag-fm">FM</span>}
-                <span className={`tag ${s.live?"tag-live":"tag-off"}`}>{s.live?"LIVE":"OFF"}</span>
+                <span className="tag tag-live pulse">LIVE</span>
               </div>
             </div>
             <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>{s.desc}</div>
-            <div className="grid2" style={{ gap:8, marginBottom:12 }}>
-              <div><div className="stat-label">Listeners</div><div className="mono" style={{ fontSize:16 }}>{s.listeners.toLocaleString()}</div></div>
-              <div><div className="stat-label">DJ</div><div style={{ fontSize:13 }}>{s.dj}</div></div>
-              <div><div className="stat-label">Frequency</div><div style={{ fontSize:13 }}>{s.freq}</div></div>
-              <div><div className="stat-label">City</div><div style={{ fontSize:13 }}>{s.city}</div></div>
+            <div className="mb12">
+              <div className="stat-label">Icecast Mountpoint</div>
+              <div className="mono" style={{ fontSize:12, color:T.acid }}>{s.mount}</div>
             </div>
-            <Waveform bars={14} height={24} active={s.live}/>
+            <Waveform bars={14} height={24} active={true}/>
             <div className="flex gap8 mt12">
-              <button className={`btn btn-sm ${s.live?"btn-ghost":"btn-red"}`} onClick={() => toggleLive(s.id)}>{s.live?"Take Off Air":"Go Live"}</button>
-              <button className="btn btn-ghost btn-sm">Edit</button>
-              <button className="btn btn-ghost btn-sm">Schedule</button>
+              <a
+                href={`https://vnc-icecast-production.up.railway.app${s.mount}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost btn-sm"
+              >▶ Stream URL</a>
+              <button className="btn btn-ghost btn-sm" onClick={() => notify("Configure via Supabase Storage bucket")}>Upload Tracks</button>
             </div>
           </div>
         ))}
@@ -449,58 +398,25 @@ function Analytics() {
   return (
     <div className="fade-in">
       <div className="bebas mb16" style={{ fontSize:22 }}>ANALYTICS & INSIGHTS</div>
-      <div className="grid4 mb16">
-        <StatCard label="Total Spins Today" value="142,840" sub="+6% vs yesterday" color={T.acid}/>
-        <StatCard label="Ad Revenue MTD" value="$48,120" sub="+8.3%" color={T.brain}/>
-        <StatCard label="Avg Session" value="47 min" color={T.blue}/>
-        <StatCard label="Churn Rate" value="2.1%" color={T.green}/>
-      </div>
-      <div className="grid2 mb16">
-        <div className="card">
-          <div className="section-title">LISTENER BREAKDOWN BY STATION</div>
-          {STATIONS.map(s => (
-            <div key={s.id} className="mb12">
-              <div className="flex sb mb4">
-                <div style={{ fontSize:13, fontWeight:600 }}>{s.name}</div>
-                <div className="mono" style={{ fontSize:12 }}>{s.listeners.toLocaleString()}</div>
-              </div>
-              <ProgressBar val={s.listeners} max={4000} color={s.color==="red"?T.acid:s.color==="amber"?T.brain:s.color==="blue"?T.blue:s.color==="green"?T.green:T.purple}/>
-            </div>
-          ))}
-        </div>
-        <div className="card">
-          <div className="section-title">GEOGRAPHIC DISTRIBUTION</div>
-          <table>
-            <thead><tr><th>City</th><th>Listeners</th><th>Station</th><th>Tier</th></tr></thead>
-            <tbody>
-              {LISTENER_DATA.map((l,i) => (
-                <tr key={i}>
-                  <td>{l.city}</td>
-                  <td className="mono">{l.count.toLocaleString()}</td>
-                  <td style={{ fontSize:11, color:T.chrome }}>{l.station}</td>
-                  <td>{l.sub?<span className="tag tag-sub">PRO</span>:<span className="tag tag-off">FREE</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="card mb16" style={{ textAlign:"center", padding:"48px 20px" }}>
+        <div style={{ fontSize:48, marginBottom:12 }}>📈</div>
+        <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:24, fontWeight:800, letterSpacing:2, marginBottom:8 }}>ANALYTICS COMING SOON</div>
+        <div style={{ color:T.chrome, fontSize:13, maxWidth:400, margin:"0 auto" }}>
+          Real-time listener data, spin counts, geographic breakdowns and revenue analytics will appear here as your audience grows.
         </div>
       </div>
       <div className="card">
-        <div className="section-title">BROADCAST SIGNAL MONITORING</div>
+        <div className="section-title">BROADCAST SIGNAL — ALL STATIONS</div>
         <div className="grid3">
           {STATIONS.map(s => (
             <div key={s.id} style={{ background:T.slateLight, borderRadius:8, padding:14, border:`1px solid ${T.border}` }}>
               <div className="flex sb mb8">
                 <div style={{ fontWeight:600, fontSize:13 }}>{s.name}</div>
-                <span className={`tag ${s.fm?"tag-fm":"tag-on"}`}>{s.freq}</span>
+                <span className="tag tag-on">LIVE</span>
               </div>
-              <div className="grid2" style={{ gap:6, fontSize:11, color:T.chrome }}>
-                <div>Signal: <span style={{ color:T.green }}>98.4%</span></div>
-                <div>Bitrate: <span style={{ color:T.white }}>{s.fm?"320":"192"}kbps</span></div>
-                <div>Latency: <span style={{ color:T.brain }}>{s.fm?"42":"18"}ms</span></div>
-                <div>Uptime: <span style={{ color:T.white }}>99.7%</span></div>
-              </div>
-              <div className="mt8"><Waveform bars={16} height={20} active={s.live}/></div>
+              <div style={{ fontSize:11, color:T.chrome, marginBottom:8 }}>{s.genre}</div>
+              <div className="mono" style={{ fontSize:11, color:T.acid, marginBottom:8 }}>{s.mount}</div>
+              <Waveform bars={16} height={20} active={true}/>
             </div>
           ))}
         </div>
@@ -511,13 +427,9 @@ function Analytics() {
 
 function ArtistPortal({ notify, users, adminCreds, onRefreshUsers }) {
   const [showAdd, setShowAdd] = useState(false);
-  const combinedArtists = [
-    { name:"Pharaoh Beats", genre:"Hip-Hop", tracks:24, spins:18420, adRev:4820, streamRev:2340, svSync:true },
-    { name:"Aaliyah Rose", genre:"R&B", tracks:18, spins:31050, adRev:8920, streamRev:5100, svSync:true },
-    { name:"Blaze 2X", genre:"Trap", tracks:31, spins:22100, adRev:5640, streamRev:3200, svSync:false },
-    { name:"Pastor Keys", genre:"Gospel", tracks:12, spins:7890, adRev:1200, streamRev:980, svSync:true },
-    ...users.artists.map(u => ({ name:u.artist_name||u.name, genre:u.genre, tracks:0, spins:0, adRev:0, streamRev:0, svSync:false }))
-  ];
+  const pendingArtists = users.artists.filter(a => !a.status || a.status === "pending");
+  const approvedArtists = users.artists.filter(a => a.status === "approved");
+  const rejectedArtists = users.artists.filter(a => a.status === "rejected");
 
   const handleArtistAction = async (artistId, action) => {
     try {
@@ -537,59 +449,27 @@ function ArtistPortal({ notify, users, adminCreds, onRefreshUsers }) {
       notify("Could not reach server");
     }
   };
+
   return (
     <div className="fade-in">
       <div className="flex sb mb16">
         <div>
           <div className="bebas" style={{ fontSize:22 }}>ARTIST PORTAL</div>
-          <div style={{ fontSize:12, color:T.chrome }}>Music registry · Revenue tracking · SoundoVault sync</div>
+          <div style={{ fontSize:12, color:T.chrome }}>{users.artists.length} registered · {pendingArtists.length} pending approval</div>
         </div>
         <div className="flex gap8">
-          <button className="btn btn-ghost btn-sm" onClick={() => notify("SoundoVault sync initiated")}>⚡ Sync SoundoVault</button>
           <button className="btn btn-red" onClick={() => setShowAdd(!showAdd)}>+ Add Artist</button>
         </div>
       </div>
-      {showAdd && (
-        <div className="card mb16 fade-in">
-          <div className="section-title">REGISTER ARTIST MANUALLY</div>
-          <div className="grid2">
-            <div><label>Artist Name</label><input placeholder="Stage name"/></div>
-            <div><label>Genre</label><input placeholder="Hip-Hop, R&B..."/></div>
-            <div><label>Label / Imprint</label><input placeholder="VNC Records or Independent"/></div>
-            <div><label>Revenue Split %</label><input type="number" placeholder="70"/></div>
-          </div>
-          <div className="flex gap8 mt12">
-            <label className="switch"><input type="checkbox" defaultChecked/><span className="slider"/></label>
-            <span style={{ fontSize:13 }}>Sync with SoundoVault</span>
-          </div>
-          <button className="btn btn-red mt12" onClick={() => { notify("Artist registered!"); setShowAdd(false); }}>Register Artist</button>
-        </div>
-      )}
-      <div className="grid2 mb16">
-        {combinedArtists.map((a,i) => (
-          <div key={i} className="card card-hover">
-            <div className="flex sb mb8">
+
+      {/* ── PENDING APPLICATIONS — TOP ── */}
+      {pendingArtists.length > 0 ? (
+        <div className="card mb16 fade-in" style={{ border:`1px solid ${T.acid}55`, background:`${T.acid}08` }}>
+          <div className="section-title" style={{ color:T.acid }}>⏳ PENDING ARTIST APPLICATIONS ({pendingArtists.length})</div>
+          {pendingArtists.map((a) => (
+            <div key={a.id} className="flex sb" style={{ padding:"12px 0", borderBottom:`1px solid ${T.border}` }}>
               <div>
-                <div style={{ fontWeight:700, fontSize:14 }}>{a.name}</div>
-                <div style={{ fontSize:11, color:T.chrome }}>{a.genre}</div>
-              </div>
-              {a.svSync && <span className="tag tag-on">SV SYNC</span>}
-            </div>
-            <div className="grid3" style={{ gap:8 }}>
-              <div><div className="stat-label">Tracks</div><div className="mono">{a.tracks}</div></div>
-              <div><div className="stat-label">Spins</div><div className="mono" style={{ color:T.brain }}>{a.spins.toLocaleString()}</div></div>
-              <div><div className="stat-label">Revenue</div><div className="mono" style={{ color:T.green }}>${(a.adRev+a.streamRev).toLocaleString()}</div></div>
-            </div>
-          </div>
-        ))}
-      </div>
-      {users.artists.filter(a => !a.status || a.status === "pending").length > 0 && (
-        <div className="card mb16 fade-in">
-          <div className="section-title" style={{ color:T.acid }}>⏳ PENDING ARTIST APPLICATIONS</div>
-          {users.artists.filter(a => !a.status || a.status === "pending").map((a) => (
-            <div key={a.id} className="flex sb" style={{ padding:"12px 0", borderBottom:`1px solid ${T.slate}` }}>
-              <div>
-                <div style={{ fontWeight:700 }}>{a.artist_name || a.name}</div>
+                <div style={{ fontWeight:700, fontSize:14 }}>{a.artist_name || a.name}</div>
                 <div style={{ fontSize:11, color:T.chrome }}>{a.genre} · {a.label || "Independent"} · {a.email}</div>
               </div>
               <div className="flex gap8">
@@ -599,24 +479,68 @@ function ArtistPortal({ notify, users, adminCreds, onRefreshUsers }) {
             </div>
           ))}
         </div>
-      )}
-      <div className="card">
-        <div className="section-title">SOUNDOVAULT INTEGRATION</div>
-        <div style={{ background:T.slateLight, borderRadius:8, padding:16, border:`1px solid ${T.brain}33` }}>
-          <div className="flex gap12 mb12">
-            <div style={{ fontSize:32 }}>🔗</div>
-            <div>
-              <div style={{ fontWeight:700 }}>SoundoVault → VNC Radio Bridge</div>
-              <div style={{ fontSize:12, color:T.chrome }}>Automated music streaming pipeline</div>
-            </div>
-            <span className="tag tag-on" style={{ marginLeft:"auto" }}>Connected</span>
-          </div>
-          <div className="flex gap8 mt12">
-            <button className="btn btn-amber btn-sm" onClick={() => notify("Full sync initiated")}>Force Full Sync</button>
-            <button className="btn btn-ghost btn-sm">Configure Pipeline</button>
+      ) : (
+        <div className="card mb16" style={{ background:`${T.border}33` }}>
+          <div style={{ color:T.chrome, fontSize:13, textAlign:"center", padding:"12px 0" }}>
+            ✅ No pending applications
           </div>
         </div>
+      )}
+
+      {showAdd && (
+        <div className="card mb16 fade-in">
+          <div className="section-title">REGISTER ARTIST MANUALLY</div>
+          <div className="grid2">
+            <div><label>Artist Name</label><input placeholder="Stage name"/></div>
+            <div><label>Genre</label><input placeholder="Hip-Hop, R&B..."/></div>
+            <div><label>Label / Imprint</label><input placeholder="VNC Records or Independent"/></div>
+            <div><label>Revenue Split %</label><input type="number" placeholder="70"/></div>
+          </div>
+          <button className="btn btn-red mt12" onClick={() => { notify("Artist registered!"); setShowAdd(false); }}>Register Artist</button>
+        </div>
+      )}
+
+      {/* ── APPROVED ARTISTS ── */}
+      <div className="card mb16">
+        <div className="section-title">APPROVED ARTISTS ({approvedArtists.length})</div>
+        {approvedArtists.length === 0 ? (
+          <div style={{ color:T.chrome, fontSize:13, textAlign:"center", padding:"20px 0" }}>No approved artists yet</div>
+        ) : (
+          <div className="grid2">
+            {approvedArtists.map((a) => (
+              <div key={a.id} style={{ background:T.slateLight, borderRadius:8, padding:14, border:`1px solid ${T.border}` }}>
+                <div className="flex sb mb8">
+                  <div>
+                    <div style={{ fontWeight:700, fontSize:14 }}>{a.artist_name || a.name}</div>
+                    <div style={{ fontSize:11, color:T.chrome }}>{a.genre} · {a.label || "Independent"}</div>
+                  </div>
+                  <span className="tag tag-on">APPROVED</span>
+                </div>
+                <div style={{ fontSize:11, color:T.chrome }}>{a.email}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
+
+      {/* ── REJECTED ARTISTS ── */}
+      {rejectedArtists.length > 0 && (
+        <div className="card">
+          <div className="section-title" style={{ color:T.chrome }}>REJECTED ({rejectedArtists.length})</div>
+          {rejectedArtists.map((a) => (
+            <div key={a.id} className="flex sb" style={{ padding:"10px 0", borderBottom:`1px solid ${T.border}22`, fontSize:13 }}>
+              <div>
+                <div style={{ fontWeight:600 }}>{a.artist_name || a.name}</div>
+                <div style={{ fontSize:11, color:T.chrome }}>{a.genre} · {a.email}</div>
+              </div>
+              <div className="flex gap8">
+                <span className="tag tag-off">REJECTED</span>
+                <button className="btn btn-ghost btn-sm" onClick={() => handleArtistAction(a.id, "approve")}>Reconsider</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -626,41 +550,21 @@ function AdManager({ notify }) {
     <div className="fade-in">
       <div className="flex sb mb16">
         <div className="bebas" style={{ fontSize:22 }}>AD MANAGEMENT</div>
-        <button className="btn btn-red" onClick={() => notify("New ad slot opened")}>+ New Ad Slot</button>
+        <button className="btn btn-red" onClick={() => notify("Contact brands to set up ad campaigns")}>+ New Campaign</button>
       </div>
-      <div className="grid4 mb16">
-        <StatCard label="Active Campaigns" value="12" color={T.green}/>
-        <StatCard label="MTD Revenue" value="$48,120" sub="+8%" color={T.brain}/>
-        <StatCard label="Avg CTR" value="8.9%" color={T.blue}/>
-        <StatCard label="Brands Partnered" value="24" color={T.acid}/>
-      </div>
-      <div className="card mb16">
-        <div className="section-title">ACTIVE CAMPAIGNS</div>
-        <table>
-          <thead><tr><th>Brand</th><th>Ad Type</th><th>Station</th><th>Plays</th><th>Revenue</th><th>CTR</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>
-            {ADS.map(a => (
-              <tr key={a.id}>
-                <td style={{ fontWeight:600 }}>{a.brand}</td>
-                <td style={{ fontSize:12, color:T.chrome }}>{a.type}</td>
-                <td style={{ fontSize:12 }}>{a.station}</td>
-                <td className="mono">{a.plays.toLocaleString()}</td>
-                <td className="mono" style={{ color:T.green }}>${a.revenue.toLocaleString()}</td>
-                <td className="mono" style={{ color:T.brain }}>{a.ctr}</td>
-                <td><span className={`tag ${a.status==="active"?"tag-on":"tag-off"}`}>{a.status}</span></td>
-                <td>
-                  <div className="flex gap4">
-                    <button className="btn btn-ghost btn-sm" onClick={() => notify("Ad paused")}>Pause</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => notify("Report generated")}>Report</button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="card mb16" style={{ textAlign:"center", padding:"48px 20px" }}>
+        <div style={{ fontSize:48, marginBottom:12 }}>💼</div>
+        <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:24, fontWeight:800, letterSpacing:2, marginBottom:8 }}>NO ACTIVE CAMPAIGNS</div>
+        <div style={{ color:T.chrome, fontSize:13, maxWidth:400, margin:"0 auto", lineHeight:1.6 }}>
+          Use the AI Assistant to draft brand pitches and start landing ad partnerships. Your campaigns will appear here once brands are onboarded.
+        </div>
+        <button className="btn btn-amber mt16" onClick={() => notify("Opening AI Assistant...")}>
+          🤖 Draft a Brand Pitch
+        </button>
       </div>
       <div className="card">
         <div className="section-title">BRAND OUTREACH PIPELINE</div>
+        <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>Use the AI Assistant to generate personalized pitches for these potential partners</div>
         <div className="grid3">
           {["Nike","Hennessy","McDonald's","Cash App","Sprite","Beats by Dre"].map(brand => (
             <div key={brand} style={{ background:T.slateLight, borderRadius:8, padding:12, border:`1px solid ${T.border}` }}>
@@ -681,36 +585,12 @@ function Support({ notify }) {
   return (
     <div className="fade-in">
       <div className="bebas mb16" style={{ fontSize:22 }}>CUSTOMER SUPPORT</div>
-      <div className="grid4 mb16">
-        <StatCard label="Open Tickets" value={SUPPORT_TICKETS.filter(t=>t.status==="open").length} color={T.acid}/>
-        <StatCard label="High Priority" value={SUPPORT_TICKETS.filter(t=>t.priority==="high").length} color={T.brain}/>
-        <StatCard label="Resolved Today" value="18" color={T.green}/>
-        <StatCard label="Avg Response" value="1.4h" color={T.blue}/>
-      </div>
-      <div className="card">
-        <div className="section-title">SUPPORT QUEUE</div>
-        <table>
-          <thead><tr><th>ID</th><th>User</th><th>Issue</th><th>Station</th><th>Priority</th><th>Status</th><th>Time</th><th>Actions</th></tr></thead>
-          <tbody>
-            {SUPPORT_TICKETS.map(t => (
-              <tr key={t.id}>
-                <td className="mono" style={{ color:T.chrome }}>{t.id}</td>
-                <td style={{ fontWeight:600 }}>{t.user}</td>
-                <td style={{ fontSize:12 }}>{t.issue}</td>
-                <td style={{ fontSize:12, color:T.chrome }}>{t.station}</td>
-                <td><span className={`tag ${t.priority==="high"?"tag-live":t.priority==="medium"?"tag-sub":"tag-off"}`}>{t.priority}</span></td>
-                <td><span className={`tag ${t.status==="open"?"tag-on":"tag-off"}`}>{t.status}</span></td>
-                <td style={{ fontSize:12, color:T.chrome }}>{t.time}</td>
-                <td>
-                  <div className="flex gap4">
-                    <button className="btn btn-ghost btn-sm" onClick={() => notify("Ticket resolved")}>Resolve</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => notify("Reply sent")}>Reply</button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="card" style={{ textAlign:"center", padding:"48px 20px" }}>
+        <div style={{ fontSize:48, marginBottom:12 }}>🎧</div>
+        <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:24, fontWeight:800, letterSpacing:2, marginBottom:8 }}>SUPPORT QUEUE EMPTY</div>
+        <div style={{ color:T.chrome, fontSize:13, maxWidth:400, margin:"0 auto", lineHeight:1.6 }}>
+          No open support tickets. Listener inquiries and reports will appear here once your audience grows.
+        </div>
       </div>
     </div>
   );
@@ -856,7 +736,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
     setFavorites(prev => prev.includes(id)?prev.filter(f=>f!==id):[...prev,id]);
     notify(favorites.includes(id)?"Removed from favorites":"Added to favorites ⭐");
   };
-  const filtered = filter==="all"?STATIONS:filter==="fm"?STATIONS.filter(s=>s.fm):STATIONS.filter(s=>favorites.includes(s.id));
+  const filtered = filter==="all"?STATIONS:filter==="favs"?STATIONS.filter(s=>favorites.includes(s.id)):STATIONS;
 
   return (
     <div style={{ minHeight:"100vh", background:T.black }}>
@@ -910,7 +790,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
             }
             <div style={{ fontWeight:700 }}>{STATIONS.find(s=>s.id===playing)?.name}</div>
             {!buffering && <Waveform bars={16} height={20}/>}
-            <div style={{ fontSize:12, color:T.chrome }}>DJ: {STATIONS.find(s=>s.id===playing)?.dj}</div>
+            <div style={{ fontSize:12, color:T.chrome }}>{STATIONS.find(s=>s.id===playing)?.genre}</div>
             {/* Volume slider */}
             <div className="flex gap8" style={{ marginLeft:"auto", alignItems:"center" }}>
               <span style={{ fontSize:14 }}>{volume===0?"🔇":volume<0.4?"🔉":"🔊"}</span>
@@ -935,7 +815,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
           ))}
           <div style={{ marginLeft:"auto", fontSize:12, color:T.chrome }} className="flex gap8">
             <span className="pulse" style={{ width:8, height:8, borderRadius:"50%", background:T.green, display:"inline-block" }}/>
-            {STATIONS.reduce((a,s)=>a+s.listeners,0).toLocaleString()} listening now
+            6 stations live
           </div>
         </div>
 
@@ -948,14 +828,12 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
                   <div style={{ fontSize:11, color:T.chrome }}>{s.genre}</div>
                 </div>
                 <div className="flex gap4" style={{ flexDirection:"column", alignItems:"flex-end" }}>
-                  {s.live && <span className="tag tag-live" style={{ fontSize:9 }}>LIVE</span>}
-                  {s.fm && <span className="tag tag-fm" style={{ fontSize:9 }}>{s.freq}</span>}
+                  <span className="tag tag-live pulse" style={{ fontSize:9 }}>LIVE</span>
                 </div>
               </div>
               <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>{s.desc}</div>
               <div className="flex sb" style={{ marginBottom:12 }}>
-                <Waveform bars={10} height={20} active={s.live}/>
-                <div className="mono" style={{ fontSize:11, color:T.chrome }}>{s.listeners.toLocaleString()} listeners</div>
+                <Waveform bars={10} height={20} active={true}/>
               </div>
               <div className="flex gap8" onClick={e=>e.stopPropagation()}>
                 <button
