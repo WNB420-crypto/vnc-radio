@@ -1499,6 +1499,7 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
       label: user.label || "Independent",
       isrc: "",
       album: "",
+      station,
     });
     setEditingTrack(t);
   };
@@ -1512,11 +1513,11 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
       const featSlug = editMeta.featuring ? "_feat_" + editMeta.featuring.replace(/[^a-zA-Z0-9]/g,"_") : "";
       const explicitTag = editMeta.explicit === "Explicit" ? "_E" : "";
       const newName = `${artistSlug}--${titleSlug}${featSlug}--${editMeta.year}${explicitTag}.mp3`;
+      const targetStation = editMeta.station || station;
       const oldPath = `${station}/${editingTrack.name}`;
-      const newPath = `${station}/${newName}`;
+      const newPath = `${targetStation}/${newName}`;
 
       if (oldPath !== newPath) {
-        // Copy to new path, then delete old
         const { error: copyErr } = await supabase.storage.from("radio-tracks").copy(oldPath, newPath);
         if (copyErr) throw copyErr;
         await supabase.storage.from("radio-tracks").remove([oldPath]);
@@ -1609,6 +1610,12 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
                         <input value={editMeta.isrc} onChange={e=>EM("isrc",e.target.value)} placeholder="US-XXX-YY-NNNNN"/>
                       </div>
                     </div>
+                    <div>
+                      <label style={{ fontSize:11, color:T.chrome, display:"block", marginBottom:4 }}>STATION</label>
+                      <select value={editMeta.station||station} onChange={e=>EM("station",e.target.value)} style={{ width:"100%", boxSizing:"border-box" }}>
+                        {STATION_OPTIONS.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}
+                      </select>
+                    </div>
                   </div>
                   <div className="flex gap8" style={{ marginTop:14 }}>
                     <button className="btn btn-red btn-sm" onClick={saveEdit} disabled={saving} style={{ flex:1 }}>
@@ -1629,6 +1636,26 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
                       onClick={() => openEdit(t)}
                       style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:6, padding:"3px 10px", fontSize:11, color:T.ivory, cursor:"pointer" }}
                     >✏️ Edit</button>
+                    <select
+                      defaultValue={station}
+                      onChange={async e => {
+                        const newStation = e.target.value;
+                        if (newStation === station) return;
+                        try {
+                          const { error: copyErr } = await supabase.storage.from("radio-tracks").copy(`${station}/${t.name}`, `${newStation}/${t.name}`);
+                          if (copyErr) throw copyErr;
+                          await supabase.storage.from("radio-tracks").remove([`${station}/${t.name}`]);
+                          notify(`Moved to ${STATION_OPTIONS.find(s=>s.value===newStation)?.label} ✓`);
+                          loadMyTracks();
+                        } catch (err) {
+                          notify("Error moving track: " + err.message);
+                          e.target.value = station;
+                        }
+                      }}
+                      style={{ background:T.slateLight, border:`1px solid ${T.border}`, borderRadius:6, padding:"3px 8px", fontSize:11, color:T.chrome, cursor:"pointer" }}
+                    >
+                      {STATION_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.label.split("—")[0].trim()}</option>)}
+                    </select>
                     <button
                       onClick={() => { if(window.confirm("Remove this track from the station?")) deleteTrack(t); }}
                       disabled={deletingTrack===t.name}
