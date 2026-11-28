@@ -201,17 +201,17 @@ http.createServer(async (req, res) => {
   // ── 6a. ARTIST PROFILE INSERT (service-role, bypasses RLS) ───────────────
   if (req.method === 'POST' && pathname === '/api/register-artist-profile') {
     try {
-      const { userId, artistName, name, genre, label, email } = await readBodyJson(req);
+      const { userId, artistName, name, genre, label } = await readBodyJson(req);
       if (!userId || !artistName) { jsonRes(res, 400, { error: 'Missing fields' }); return; }
       if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
       // Upsert so duplicate calls don't error
+      // Note: no email column in artists table
       const { error } = await supabaseAdmin.from('artists').upsert({
         id: userId,
         artist_name: artistName,
         name: name || artistName,
         genre: genre || 'Unknown',
         label: label || 'Independent',
-        email,
         status: 'pending',
       }, { onConflict: 'id' });
       if (error) { jsonRes(res, 500, { error: error.message }); return; }
