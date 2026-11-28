@@ -413,12 +413,24 @@ http.createServer(async (req, res) => {
         .from('radio-tracks')
         .list(folder + '/', { limit: 200, sortBy: { column: 'name', order: 'asc' } });
       if (error) { jsonRes(res, 500, { error: error.message }); return; }
-      const tracks = (data || [])
-        .filter(f => f.name && f.name !== '.emptyFolderPlaceholder' && /\.(mp3|m4a)$/i.test(f.name))
-        .map(f => {
-          const { data: { publicUrl } } = supabaseAdmin.storage.from('radio-tracks').getPublicUrl(`${folder}/${f.name}`);
-          return { name: f.name, url: publicUrl };
-        });
+      const files = (data || []).filter(f => f.name && f.name !== '.emptyFolderPlaceholder' && /\.(mp3|m4a)$/i.test(f.name));
+      // Generate signed URLs (1 hour) — works even if bucket is not public
+      const paths = files.map(f => `${folder}/${f.name}`);
+      let tracks = [];
+      if (paths.length > 0) {
+        const { data: signed, error: signErr } = await supabaseAdmin.storage
+          .from('radio-tracks')
+          .createSignedUrls(paths, 3600);
+        if (signErr) {
+          // Fall back to public URLs
+          tracks = files.map(f => {
+            const { data: { publicUrl } } = supabaseAdmin.storage.from('radio-tracks').getPublicUrl(`${folder}/${f.name}`);
+            return { name: f.name, url: publicUrl };
+          });
+        } else {
+          tracks = (signed || []).map((s, i) => ({ name: files[i].name, url: s.signedUrl }));
+        }
+      }
       jsonRes(res, 200, { tracks });
     } catch (err) {
       jsonRes(res, 500, { error: err.message });
