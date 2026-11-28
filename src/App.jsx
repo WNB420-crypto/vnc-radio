@@ -684,16 +684,30 @@ const STATION_FOLDER = { 1:"hiphop", 2:"trap", 3:"rnb", 4:"gospel", 5:"reggae", 
 // ============================================================
 // LISTENER FRONTEND — Magazine × Poster Wall redesign
 // ============================================================
-function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
+function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerState, setPlayerState, playerRefs }) {
   const [favorites, setFavorites] = useState([1,3]);
-  const [playing, setPlaying] = useState(null);       // station id
   const [showSub, setShowSub] = useState(false);
   const [filter, setFilter] = useState("all");
-  const [volume, setVolume] = useState(0.8);
   const [installPrompt, setInstallPrompt] = useState(null);  // PWA install
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [showIosTip, setShowIosTip] = useState(false);
   const [heroStation, setHeroStation] = useState(STATIONS[0]); // featured station in hero
+
+  // ── Destructure shared player state from App ─────────────────
+  const { playing, nowPlaying, playlist, trackIdx, buffering, volume, loadingPlaylist } = playerState;
+  const setPlaying      = v => setPlayerState(ps => ({ ...ps, playing:      typeof v==="function" ? v(ps.playing)      : v }));
+  const setNowPlaying   = v => setPlayerState(ps => ({ ...ps, nowPlaying:   typeof v==="function" ? v(ps.nowPlaying)   : v }));
+  const setPlaylist     = v => setPlayerState(ps => ({ ...ps, playlist:     typeof v==="function" ? v(ps.playlist)     : v }));
+  const setTrackIdx     = v => setPlayerState(ps => ({ ...ps, trackIdx:     typeof v==="function" ? v(ps.trackIdx)     : v }));
+  const setBuffering    = v => setPlayerState(ps => ({ ...ps, buffering:    typeof v==="function" ? v(ps.buffering)    : v }));
+  const setVolume       = v => setPlayerState(ps => ({ ...ps, volume:       typeof v==="function" ? v(ps.volume)       : v }));
+  const setLoadingPlaylist = v => setPlayerState(ps => ({ ...ps, loadingPlaylist: typeof v==="function" ? v(ps.loadingPlaylist) : v }));
+
+  // ── Use module-level refs (persist across remounts) ──────────
+  const audioRef    = playerRefs.audioRef;
+  const stoppedRef  = playerRefs.stoppedRef;
+  const playIdxRef  = playerRefs.playIdxRef;
+  const playlistRef = playerRefs.playlistRef;
 
   // ── PWA install prompt (Android / Desktop Chrome) ────────────
   useEffect(() => {
@@ -710,15 +724,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
     try { dismissed = !!localStorage.getItem('vnc-ios-tip'); } catch {}
     if (isIOS && !isStandalone && !dismissed) setShowIosTip(true);
   }, []);
-  const [buffering, setBuffering] = useState(false);
-  // Playlist state
-  const [playlist, setPlaylist] = useState([]);       // array of { name, url }
-  const [trackIdx, setTrackIdx] = useState(0);
-  const [nowPlaying, setNowPlaying] = useState(null); // { artist, title, year, explicit }
-  const [loadingPlaylist, setLoadingPlaylist] = useState(false);
-  const audioRef = useRef(null);
-  const playIdxRef = useRef(0);  // keep in sync with trackIdx without stale closure
-  const playlistRef = useRef([]); // same
+
   const subscribed = currentUser?.subscribed || false;
 
   // ── Load playlist for a station via server endpoint (service role bypasses RLS) ─
@@ -743,37 +749,56 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const playTrackAt = useCallback((idx, plist) => {
     const track = plist[idx];
     if (!track) return;
+    // Mark as playing (clear stop flag)
+    stoppedRef.current = false;
     playIdxRef.current = idx;
     playlistRef.current = plist;
     const info = parseTrackName(track.name);
     setNowPlaying(info);
     setTrackIdx(idx);
     setBuffering(true);
+    // Fully tear down previous Audio to prevent double-playback
     if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current.onended = null;
+      const old = audioRef.current;
+      audioRef.current = null; // detach ref first so callbacks can't re-use it
+      old.onended = null;
+      old.onerror = null;
+      old.pause();
+      old.src = "";
+      // Remove any lingering addEventListener listeners by cloning (safest teardown)
+      try { old.load(); } catch {}
     }
     const audio = new Audio(track.url);
     audio.volume = volume;
     audioRef.current = audio;
-    audio.addEventListener("canplay", () => setBuffering(false));
-    audio.addEventListener("playing", () => setBuffering(false));
-    audio.addEventListener("waiting", () => setBuffering(true));
-    audio.addEventListener("error", () => {
-      // skip to next on error
-      const next = (playIdxRef.current + 1) % playlistRef.current.length;
-      playTrackAt(next, playlistRef.current);
-    });
-    audio.onended = () => {
+    // Capture a local "generation" token so stale callbacks self-abort
+    const thisAudio = audio;
+    const onCanPlay = () => { if (audioRef.current === thisAudio) setBuffering(false); };
+    const onPlaying = () => { if (audioRef.current === thisAudio) setBuffering(false); };
+    const onWaiting = () => { if (audioRef.current === thisAudio) setBuffering(true); };
+    const onError = () => {
+      if (stoppedRef.current || audioRef.current !== thisAudio) return;
       const next = (playIdxRef.current + 1) % playlistRef.current.length;
       playTrackAt(next, playlistRef.current);
     };
+    const onEnded = () => {
+      if (stoppedRef.current || audioRef.current !== thisAudio) return;
+      const next = (playIdxRef.current + 1) % playlistRef.current.length;
+      playTrackAt(next, playlistRef.current);
+    };
+    audio.addEventListener("canplay", onCanPlay);
+    audio.addEventListener("playing", onPlaying);
+    audio.addEventListener("waiting", onWaiting);
+    audio.addEventListener("error", onError);
+    audio.addEventListener("ended", onEnded);
     audio.play().catch(() => {
+      if (stoppedRef.current || audioRef.current !== thisAudio) return;
       setBuffering(false);
       notify("Playback error — skipping track");
       const next = (playIdxRef.current + 1) % playlistRef.current.length;
-      setTimeout(() => playTrackAt(next, playlistRef.current), 500);
+      setTimeout(() => {
+        if (!stoppedRef.current) playTrackAt(next, playlistRef.current);
+      }, 500);
     });
     // ── Media Session API: lock screen / notification controls ──
     if ("mediaSession" in navigator) {
@@ -801,8 +826,17 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   // ── Tune in to a station ─────────────────────────────────────
   const tuneIn = useCallback(async (id) => {
     if (playing === id) {
-      // Stop
-      if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; audioRef.current = null; }
+      // Stop — reuse stopAudio to ensure stoppedRef is set
+      stoppedRef.current = true;
+      if (audioRef.current) {
+        const dead = audioRef.current;
+        audioRef.current = null;
+        dead.onended = null;
+        dead.onerror = null;
+        dead.pause();
+        dead.src = "";
+        try { dead.load(); } catch {}
+      }
       setPlaying(null);
       setNowPlaying(null);
       setBuffering(false);
@@ -824,20 +858,64 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
     playTrackAt(0, plist);
   }, [playing, loadPlaylist, playTrackAt, notify]);
 
+  // ── Skip rate limiting: max 5 skips per rolling 60-minute window ──
+  const SKIP_LIMIT = 5;
+  const SKIP_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+  const skipHistoryRef = useRef([]); // array of timestamps
+
+  const canSkip = useCallback(() => {
+    const now = Date.now();
+    // Prune timestamps older than 1 hour
+    skipHistoryRef.current = skipHistoryRef.current.filter(t => now - t < SKIP_WINDOW_MS);
+    return skipHistoryRef.current.length < SKIP_LIMIT;
+  }, []);
+
+  const recordSkip = useCallback(() => {
+    skipHistoryRef.current.push(Date.now());
+  }, []);
+
+  const skipsRemaining = useCallback(() => {
+    const now = Date.now();
+    skipHistoryRef.current = skipHistoryRef.current.filter(t => now - t < SKIP_WINDOW_MS);
+    return Math.max(0, SKIP_LIMIT - skipHistoryRef.current.length);
+  }, []);
+
   const skipNext = useCallback(() => {
     if (!playlist.length) return;
-    const next = (trackIdx + 1) % playlist.length;
-    playTrackAt(next, playlist);
-  }, [playlist, trackIdx, playTrackAt]);
+    if (!canSkip()) {
+      notify(`Skip limit reached — ${SKIP_LIMIT} skips per hour on VNC Radio 🎵`);
+      return;
+    }
+    recordSkip();
+    // Pick a random track instead of sequential next
+    const remaining = skipsRemaining();
+    if (remaining <= 2 && remaining > 0) notify(`${remaining} skip${remaining===1?"":"s"} left this hour`);
+    const randomIdx = Math.floor(Math.random() * playlist.length);
+    playTrackAt(randomIdx, playlist);
+  }, [playlist, canSkip, recordSkip, skipsRemaining, playTrackAt, notify]);
 
   const skipPrev = useCallback(() => {
     if (!playlist.length) return;
+    if (!canSkip()) {
+      notify(`Skip limit reached — ${SKIP_LIMIT} skips per hour on VNC Radio 🎵`);
+      return;
+    }
+    recordSkip();
     const prev = (trackIdx - 1 + playlist.length) % playlist.length;
     playTrackAt(prev, playlist);
-  }, [playlist, trackIdx, playTrackAt]);
+  }, [playlist, trackIdx, canSkip, recordSkip, playTrackAt, notify]);
 
   const stopAudio = useCallback(() => {
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; audioRef.current.onended = null; audioRef.current = null; }
+    stoppedRef.current = true; // prevent any queued callbacks from advancing
+    if (audioRef.current) {
+      const dead = audioRef.current;
+      audioRef.current = null;
+      dead.onended = null;
+      dead.onerror = null;
+      dead.pause();
+      dead.src = "";
+      try { dead.load(); } catch {}
+    }
     setPlaying(null);
     setNowPlaying(null);
     setBuffering(false);
@@ -1002,64 +1080,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
         </div>
       )}
 
-      {/* ── NOW PLAYING DOCK — fixed floating pill at bottom ── */}
-      {playing && (
-        <div style={{
-          position:"fixed", bottom:20, left:"50%", transform:"translateX(-50%)",
-          zIndex:300,
-          width:"calc(100% - 32px)", maxWidth:680,
-          background:"#18181cee",
-          backdropFilter:"blur(20px)",
-          border:`1px solid ${T.acid}55`,
-          borderRadius:60,
-          boxShadow:`0 8px 40px #000000cc, 0 0 0 1px ${T.acid}22, inset 0 1px 0 #ffffff0a`,
-          padding:"10px 14px 10px 10px",
-          display:"flex", alignItems:"center", gap:12,
-        }}>
-          {/* Station avatar thumbnail */}
-          <div style={{ width:46, height:46, borderRadius:50, overflow:"hidden", flexShrink:0, border:`2px solid ${T.acid}`, position:"relative" }}>
-            <img src={playingStation?.poster} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/>
-            {playingStation?.avatar && (
-              <img src={playingStation.avatar} alt="" style={{ position:"absolute", bottom:0, left:0, width:"100%", height:"100%", objectFit:"cover", objectPosition:"top" }}/>
-            )}
-          </div>
-          {/* Live pill */}
-          <div style={{ display:"flex", flexDirection:"column", flex:1, minWidth:0 }}>
-            {buffering || loadingPlaylist ? (
-              <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:15, fontWeight:800, color:T.brain }} className="pulse">⟳ Tuning in…</div>
-            ) : nowPlaying ? (
-              <>
-                <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:16, fontWeight:900, letterSpacing:.5, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", lineHeight:1.1 }}>
-                  {nowPlaying.title}
-                  {nowPlaying.explicit && <span style={{ marginLeft:6, fontSize:8, background:T.border, color:T.chrome, borderRadius:2, padding:"1px 4px", verticalAlign:"middle" }}>E</span>}
-                </div>
-                <div style={{ fontSize:11, color:T.chrome, marginTop:1 }}>
-                  <span style={{ color:T.acid, fontWeight:600 }}>{nowPlaying.artist || playingStation?.name}</span>
-                  {playlist.length > 1 && <span style={{ marginLeft:8, opacity:.6 }}>{trackIdx+1}/{playlist.length}</span>}
-                </div>
-              </>
-            ) : (
-              <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:800, fontSize:16 }}>{playingStation?.name}</div>
-            )}
-          </div>
-          {/* Waveform */}
-          {!buffering && <Waveform bars={8} height={18}/>}
-          {/* Controls */}
-          {playlist.length > 1 && (
-            <>
-              <button onClick={skipPrev} style={{ background:"transparent", border:"none", color:T.ivory, fontSize:18, cursor:"pointer", padding:"4px 2px", lineHeight:1 }}>⏮</button>
-              <button onClick={skipNext} style={{ background:"transparent", border:"none", color:T.ivory, fontSize:18, cursor:"pointer", padding:"4px 2px", lineHeight:1 }}>⏭</button>
-            </>
-          )}
-          {/* Volume knob */}
-          <input type="range" min={0} max={1} step={0.02} value={volume}
-            onChange={e => setVolume(parseFloat(e.target.value))}
-            style={{ width:56, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none", flexShrink:0 }}
-          />
-          {/* Stop */}
-          <button onClick={stopAudio} style={{ background:T.border, border:"none", color:T.chrome, borderRadius:50, width:34, height:34, fontSize:13, cursor:"pointer", fontWeight:700, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}>■</button>
-        </div>
-      )}
+      {/* Now-playing dock has moved to App level (persists across navigation) */}
 
       {/* ── HERO — full-width featured station ── */}
       {heroStation && (
@@ -2149,11 +2170,32 @@ function ArtistDashboard({ user, onLogout, notify }) {
 // ============================================================
 // ROOT APP — Supabase auth + persistence
 // ============================================================
+// ── Module-level audio singleton ─────────────────────────────
+// Lives outside React so it survives component remounts / view changes.
+// ListenerFrontend reads/writes these; App renders the persistent dock.
+const _player = {
+  audioRef:   { current: null },
+  stoppedRef: { current: false },
+  playIdxRef: { current: 0 },
+  playlistRef:{ current: [] },
+};
+
 export default function App() {
   const [view, setView] = useState("loading"); // loading | auth | admin | listener | artist-dash
   const [notif, setNotif] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [users, setUsers] = useState({ listeners:[], artists:[] });
+
+  // ── Persistent player state (survives view changes) ──────────
+  const [playerState, setPlayerState] = useState({
+    playing: null,       // station id or null
+    nowPlaying: null,    // { artist, title, year, explicit }
+    playlist: [],
+    trackIdx: 0,
+    buffering: false,
+    volume: 0.8,
+    loadingPlaylist: false,
+  });
 
   const notify = msg => setNotif(msg);
 
@@ -2350,6 +2392,12 @@ export default function App() {
     </div>
   );
 
+  // ── Persistent now-playing dock rendered at App level ────────
+  const { playing: dockPlaying, nowPlaying: dockNowPlaying, playlist: dockPlaylist,
+          trackIdx: dockTrackIdx, buffering: dockBuffering, volume: dockVolume,
+          loadingPlaylist: dockLoading } = playerState;
+  const dockStation = STATIONS.find(s => s.id === dockPlaying);
+
   return (
     <>
       <style>{css}</style>
@@ -2364,8 +2412,75 @@ export default function App() {
         />
       )}
       {view==="admin" && <AdminDashboard onLogout={onLogout} notify={notify} users={users} adminCreds={adminCreds} onRefreshUsers={() => fetchUsers(adminCreds)}/>}
-      {view==="listener" && <ListenerFrontend onBack={onLogout} notify={notify} currentUser={currentUser} onSubscribe={onSubscribe}/>}
+      {view==="listener" && <ListenerFrontend onBack={onLogout} notify={notify} currentUser={currentUser} onSubscribe={onSubscribe} playerState={playerState} setPlayerState={setPlayerState} playerRefs={_player}/>}
       {view==="artist-dash" && <ArtistDashboard user={currentUser} onLogout={onLogout} notify={notify}/>}
+
+      {/* ── PERSISTENT NOW PLAYING DOCK — survives all view changes ── */}
+      {dockPlaying && (
+        <div style={{
+          position:"fixed", bottom:20, left:"50%", transform:"translateX(-50%)",
+          zIndex:300,
+          width:"calc(100% - 32px)", maxWidth:680,
+          background:"#18181cee",
+          backdropFilter:"blur(20px)",
+          border:`1px solid ${T.acid}55`,
+          borderRadius:60,
+          boxShadow:`0 8px 40px #000000cc, 0 0 0 1px ${T.acid}22, inset 0 1px 0 #ffffff0a`,
+          padding:"10px 14px 10px 10px",
+          display:"flex", alignItems:"center", gap:12,
+        }}>
+          {/* Station avatar thumbnail */}
+          <div style={{ width:46, height:46, borderRadius:50, overflow:"hidden", flexShrink:0, border:`2px solid ${T.acid}`, position:"relative" }}>
+            <img src={dockStation?.poster} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/>
+            {dockStation?.avatar && (
+              <img src={dockStation.avatar} alt="" style={{ position:"absolute", bottom:0, left:0, width:"100%", height:"100%", objectFit:"cover", objectPosition:"top" }}/>
+            )}
+          </div>
+          {/* Track info */}
+          <div style={{ display:"flex", flexDirection:"column", flex:1, minWidth:0 }}>
+            {dockBuffering || dockLoading ? (
+              <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:15, fontWeight:800, color:T.brain }} className="pulse">⟳ Tuning in…</div>
+            ) : dockNowPlaying ? (
+              <>
+                <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:16, fontWeight:900, letterSpacing:.5, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", lineHeight:1.1 }}>
+                  {dockNowPlaying.title}
+                  {dockNowPlaying.explicit && <span style={{ marginLeft:6, fontSize:8, background:T.border, color:T.chrome, borderRadius:2, padding:"1px 4px", verticalAlign:"middle" }}>E</span>}
+                </div>
+                <div style={{ fontSize:11, color:T.chrome, marginTop:1 }}>
+                  <span style={{ color:T.acid, fontWeight:600 }}>{dockNowPlaying.artist || dockStation?.name}</span>
+                  {dockPlaylist.length > 1 && <span style={{ marginLeft:8, opacity:.6 }}>{dockTrackIdx+1}/{dockPlaylist.length}</span>}
+                </div>
+              </>
+            ) : (
+              <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:800, fontSize:16 }}>{dockStation?.name}</div>
+            )}
+          </div>
+          {/* Waveform */}
+          {!dockBuffering && <Waveform bars={8} height={18}/>}
+          {/* Volume knob */}
+          <input type="range" min={0} max={1} step={0.02} value={dockVolume}
+            onChange={e => setPlayerState(ps => ({ ...ps, volume: parseFloat(e.target.value) }))}
+            style={{ width:56, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none", flexShrink:0 }}
+          />
+          {/* Stop */}
+          <button
+            onClick={() => {
+              _player.stoppedRef.current = true;
+              if (_player.audioRef.current) {
+                const dead = _player.audioRef.current;
+                _player.audioRef.current = null;
+                dead.onended = null;
+                dead.onerror = null;
+                dead.pause();
+                dead.src = "";
+                try { dead.load(); } catch {}
+              }
+              setPlayerState(ps => ({ ...ps, playing:null, nowPlaying:null, buffering:false, playlist:[] }));
+            }}
+            style={{ background:T.border, border:"none", color:T.chrome, borderRadius:50, width:34, height:34, fontSize:13, cursor:"pointer", fontWeight:700, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}
+          >■</button>
+        </div>
+      )}
     </>
   );
 }
