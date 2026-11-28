@@ -660,70 +660,152 @@ function AdminDashboard({ onLogout, notify, users, adminCreds, onRefreshUsers })
   );
 }
 
+// ── Helper: parse structured filename to display label ───────
+// Format: ArtistName--TrackTitle[_feat_X]--Year[_E].(mp3|m4a)
+function parseTrackName(filename) {
+  const base = filename.replace(/\.(mp3|m4a)$/i, "");
+  const parts = base.split("--");
+  if (parts.length < 2) return { artist: "", title: base.replace(/_/g," "), year: "", explicit: false };
+  const artist = (parts[0] || "").replace(/_/g, " ");
+  const titleRaw = (parts[1] || "").replace(/_E$/, "");
+  const yearRaw = (parts[2] || "").replace(/_E$/, "");
+  const isExplicit = (parts[2] || "").endsWith("_E") || (parts[1] || "").endsWith("_E");
+  const featMatch = titleRaw.match(/^(.+?)_feat_(.+)$/);
+  const title = featMatch ? featMatch[1].replace(/_/g," ") + " ft. " + featMatch[2].replace(/_/g," ") : titleRaw.replace(/_/g," ");
+  return { artist, title, year: yearRaw, explicit: isExplicit };
+}
+
+// ── Station folder name from station id ─────────────────────
+const STATION_FOLDER = { 1:"hiphop", 2:"trap", 3:"rnb", 4:"gospel", 5:"reggae", 6:"oldschool" };
+
 // ============================================================
 // LISTENER FRONTEND
 // ============================================================
 function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const [favorites, setFavorites] = useState([1,3]);
-  const [playing, setPlaying] = useState(null);
+  const [playing, setPlaying] = useState(null);       // station id
   const [showSub, setShowSub] = useState(false);
   const [filter, setFilter] = useState("all");
   const [volume, setVolume] = useState(0.8);
-  const [streamError, setStreamError] = useState(null);
   const [buffering, setBuffering] = useState(false);
+  // Playlist state
+  const [playlist, setPlaylist] = useState([]);       // array of { name, url }
+  const [trackIdx, setTrackIdx] = useState(0);
+  const [nowPlaying, setNowPlaying] = useState(null); // { artist, title, year, explicit }
+  const [loadingPlaylist, setLoadingPlaylist] = useState(false);
   const audioRef = useRef(null);
+  const playIdxRef = useRef(0);  // keep in sync with trackIdx without stale closure
+  const playlistRef = useRef([]); // same
   const subscribed = currentUser?.subscribed || false;
 
-  // ── Audio engine ────────────────────────────────────────────
-  const playStation = useCallback((id) => {
-    const url = STREAM_URLS[id];
-    if (!url) {
-      notify("Stream coming soon — stay tuned! 📻");
-      return;
-    }
-    setStreamError(null);
+  // ── Load playlist for a station from Supabase Storage ───────
+  const loadPlaylist = useCallback(async (stationId) => {
+    setLoadingPlaylist(true);
+    const folder = STATION_FOLDER[stationId];
+    try {
+      const { data, error } = await supabase.storage
+        .from("radio-tracks")
+        .list(folder + "/", { limit: 200, sortBy: { column: "name", order: "asc" } });
+      if (error || !data) return [];
+      const tracks = data.filter(f => f.name && f.name !== ".emptyFolderPlaceholder" && /\.(mp3|m4a)$/i.test(f.name));
+      // Shuffle for radio feel
+      for (let i = tracks.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
+      }
+      // Get public URLs
+      const withUrls = tracks.map(t => {
+        const { data: { publicUrl } } = supabase.storage.from("radio-tracks").getPublicUrl(`${folder}/${t.name}`);
+        return { name: t.name, url: publicUrl };
+      });
+      return withUrls;
+    } catch { return []; }
+    finally { setLoadingPlaylist(false); }
+  }, []);
+
+  // ── Play a specific track index in current playlist ─────────
+  const playTrackAt = useCallback((idx, plist) => {
+    const track = plist[idx];
+    if (!track) return;
+    playIdxRef.current = idx;
+    playlistRef.current = plist;
+    const info = parseTrackName(track.name);
+    setNowPlaying(info);
+    setTrackIdx(idx);
     setBuffering(true);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = "";
+      audioRef.current.onended = null;
     }
-    const audio = new Audio(url);
+    const audio = new Audio(track.url);
     audio.volume = volume;
     audioRef.current = audio;
     audio.addEventListener("canplay", () => setBuffering(false));
-    audio.addEventListener("playing", () => { setBuffering(false); setPlaying(id); });
-    audio.addEventListener("error", () => {
-      setBuffering(false);
-      setStreamError(id);
-      setPlaying(null);
-      notify("Could not connect to stream. Check back soon.");
-    });
+    audio.addEventListener("playing", () => setBuffering(false));
     audio.addEventListener("waiting", () => setBuffering(true));
-    audio.addEventListener("stalled", () => setBuffering(true));
+    audio.addEventListener("error", () => {
+      // skip to next on error
+      const next = (playIdxRef.current + 1) % playlistRef.current.length;
+      playTrackAt(next, playlistRef.current);
+    });
+    audio.onended = () => {
+      const next = (playIdxRef.current + 1) % playlistRef.current.length;
+      playTrackAt(next, playlistRef.current);
+    };
     audio.play().catch(() => {
       setBuffering(false);
-      setStreamError(id);
-      notify("Stream unavailable. Try another station.");
+      notify("Playback error — skipping track");
+      const next = (playIdxRef.current + 1) % playlistRef.current.length;
+      setTimeout(() => playTrackAt(next, playlistRef.current), 500);
     });
-    setPlaying(id);
   }, [volume, notify]);
 
-  const stopAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current = null;
+  // ── Tune in to a station ─────────────────────────────────────
+  const tuneIn = useCallback(async (id) => {
+    if (playing === id) {
+      // Stop
+      if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; audioRef.current = null; }
+      setPlaying(null);
+      setNowPlaying(null);
+      setBuffering(false);
+      return;
     }
-    setPlaying(null);
-    setBuffering(false);
-    setStreamError(null);
-  }, []);
-
-  const tuneIn = useCallback((id) => {
-    if (playing === id) { stopAudio(); return; }
-    playStation(id);
+    setPlaying(id);
+    setNowPlaying(null);
+    setBuffering(true);
     notify(`Tuned in to ${STATIONS.find(s=>s.id===id)?.name} 🎙️`);
-  }, [playing, playStation, stopAudio, notify]);
+    const plist = await loadPlaylist(id);
+    if (plist.length === 0) {
+      notify("No tracks on this station yet — check back soon!");
+      setPlaying(null);
+      setBuffering(false);
+      return;
+    }
+    setPlaylist(plist);
+    playlistRef.current = plist;
+    playTrackAt(0, plist);
+  }, [playing, loadPlaylist, playTrackAt, notify]);
+
+  const skipNext = useCallback(() => {
+    if (!playlist.length) return;
+    const next = (trackIdx + 1) % playlist.length;
+    playTrackAt(next, playlist);
+  }, [playlist, trackIdx, playTrackAt]);
+
+  const skipPrev = useCallback(() => {
+    if (!playlist.length) return;
+    const prev = (trackIdx - 1 + playlist.length) % playlist.length;
+    playTrackAt(prev, playlist);
+  }, [playlist, trackIdx, playTrackAt]);
+
+  const stopAudio = useCallback(() => {
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; audioRef.current.onended = null; audioRef.current = null; }
+    setPlaying(null);
+    setNowPlaying(null);
+    setBuffering(false);
+    setPlaylist([]);
+  }, []);
 
   // Volume change applies to active stream
   useEffect(() => {
@@ -738,6 +820,8 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
     notify(favorites.includes(id)?"Removed from favorites":"Added to favorites ⭐");
   };
   const filtered = filter==="all"?STATIONS:filter==="favs"?STATIONS.filter(s=>favorites.includes(s.id)):STATIONS;
+
+  const playingStation = STATIONS.find(s=>s.id===playing);
 
   return (
     <div style={{ minHeight:"100vh", background:T.black }}>
@@ -782,18 +866,42 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
         </div>
       )}
 
+      {/* ── NOW PLAYING BAR ── */}
       {playing && (
-        <div style={{ background:`${T.acid}18`, borderBottom:`1px solid ${T.acid}33`, padding:"10px 20px" }}>
+        <div style={{ background:`linear-gradient(90deg,${T.acid}18,${T.acid}08)`, borderBottom:`1px solid ${T.acid}33`, padding:"12px 20px" }}>
           <div style={{ maxWidth:1100, margin:"0 auto", display:"flex", alignItems:"center", gap:16, flexWrap:"wrap" }}>
-            {buffering
-              ? <span className="tag tag-live pulse" style={{ background:`${T.brain}`, color:T.black }}>⟳ BUFFERING</span>
-              : <span className="tag tag-live pulse">● LIVE</span>
+            {buffering || loadingPlaylist
+              ? <span className="tag tag-live pulse" style={{ background:T.brain, color:T.black, minWidth:90 }}>⟳ LOADING</span>
+              : <span className="tag tag-live pulse" style={{ minWidth:70 }}>● ON AIR</span>
             }
-            <div style={{ fontWeight:700 }}>{STATIONS.find(s=>s.id===playing)?.name}</div>
-            {!buffering && <Waveform bars={16} height={20}/>}
-            <div style={{ fontSize:12, color:T.chrome }}>{STATIONS.find(s=>s.id===playing)?.genre}</div>
+            <div style={{ display:"flex", flexDirection:"column", flex:1, minWidth:0 }}>
+              {nowPlaying ? (
+                <>
+                  <div style={{ fontWeight:800, fontSize:15, letterSpacing:.3, fontFamily:"'Barlow Condensed',sans-serif", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                    {nowPlaying.title}
+                    {nowPlaying.explicit && <span className="tag tag-off" style={{ marginLeft:6, fontSize:8, verticalAlign:"middle" }}>E</span>}
+                  </div>
+                  <div style={{ fontSize:11, color:T.chrome, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                    {nowPlaying.artist && <span style={{ color:T.acid }}>{nowPlaying.artist}</span>}
+                    {nowPlaying.artist && " · "}
+                    {playingStation?.name}
+                    {playlist.length > 1 && <span style={{ color:T.chrome, marginLeft:8 }}>({trackIdx+1}/{playlist.length})</span>}
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontWeight:700 }}>{playingStation?.name}</div>
+              )}
+            </div>
+            {!buffering && nowPlaying && <Waveform bars={12} height={18}/>}
+            {/* Skip controls */}
+            {playlist.length > 1 && (
+              <div className="flex gap4">
+                <button onClick={skipPrev} className="btn btn-ghost btn-sm" style={{ padding:"4px 10px", fontSize:16 }}>⏮</button>
+                <button onClick={skipNext} className="btn btn-ghost btn-sm" style={{ padding:"4px 10px", fontSize:16 }}>⏭</button>
+              </div>
+            )}
             {/* Volume slider */}
-            <div className="flex gap8" style={{ marginLeft:"auto", alignItems:"center" }}>
+            <div className="flex gap8" style={{ alignItems:"center" }}>
               <span style={{ fontSize:14 }}>{volume===0?"🔇":volume<0.4?"🔉":"🔊"}</span>
               <input
                 type="range" min={0} max={1} step={0.02}
@@ -821,7 +929,9 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
         </div>
 
         <div className="grid3 mb24">
-          {filtered.map(s => (
+          {filtered.map(s => {
+            const isPlaying = playing === s.id;
+            return (
             <div key={s.id} className={`station-card ${s.color} ${favorites.includes(s.id)?"favorited":""}`} onClick={() => tuneIn(s.id)}>
               <div style={{ display:"flex", justifyContent:"space-between", marginBottom:12 }}>
                 <div>
@@ -832,23 +942,33 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
                   <span className="tag tag-live pulse" style={{ fontSize:9 }}>LIVE</span>
                 </div>
               </div>
-              <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>{s.desc}</div>
+              {/* Now playing on this card */}
+              {isPlaying && nowPlaying ? (
+                <div style={{ background:`${T.acid}10`, border:`1px solid ${T.acid}33`, borderRadius:8, padding:"8px 10px", marginBottom:10 }}>
+                  <div style={{ fontSize:11, color:T.acid, fontWeight:700, letterSpacing:.5, marginBottom:2 }}>NOW PLAYING</div>
+                  <div style={{ fontSize:13, fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{nowPlaying.title}</div>
+                  <div style={{ fontSize:11, color:T.chrome }}>{nowPlaying.artist}</div>
+                </div>
+              ) : (
+                <div style={{ fontSize:12, color:T.chrome, marginBottom:12 }}>{s.desc}</div>
+              )}
               <div className="flex sb" style={{ marginBottom:12 }}>
-                <Waveform bars={10} height={20} active={true}/>
+                <Waveform bars={10} height={20} active={isPlaying && !buffering}/>
               </div>
               <div className="flex gap8" onClick={e=>e.stopPropagation()}>
                 <button
-                  className={`btn btn-sm ${playing===s.id?"btn-red":"btn-ghost"}`}
+                  className={`btn btn-sm ${isPlaying?"btn-red":"btn-ghost"}`}
                   style={{ flex:1 }}
                   onClick={() => tuneIn(s.id)}
                 >
-                  {playing===s.id && buffering ? "⟳ Loading…" : playing===s.id ? "■ Playing" : STREAM_URLS[s.id] ? "▶ Tune In" : "▶ Coming Soon"}
+                  {isPlaying && (buffering || loadingPlaylist) ? "⟳ Loading…" : isPlaying ? "■ Playing" : "▶ Tune In"}
                 </button>
                 <button className={`btn btn-sm ${favorites.includes(s.id)?"btn-amber":"btn-ghost"}`} onClick={() => toggleFav(s.id)}>{favorites.includes(s.id)?"★":"☆"}</button>
                 <button className="btn btn-ghost btn-sm" onClick={() => notify(`Sharing ${s.name} — VNC watermark applied! 🎙️`)}>↗</button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
