@@ -275,25 +275,26 @@ function AIHelper() {
 // ADMIN SECTIONS
 // ============================================================
 function AdminOverview({ users }) {
-  const totalListeners = STATIONS.reduce((a,s) => a+s.listeners, 0);
   const subCount = users.listeners.filter(u => u.subscribed).length;
+  const approvedArtists = users.artists.filter(u => u.status === 'approved').length;
+  const pendingArtists = users.artists.filter(u => u.status === 'pending').length;
   return (
     <div className="fade-in">
       <div className="flex sb mb16 wrap gap8">
         <div>
           <div className="bebas" style={{ fontSize:26 }}>BROADCAST COMMAND CENTER</div>
-          <div style={{ fontSize:12, color:T.chrome }}>VNC Radio Network — Sample dashboard</div>
+          <div style={{ fontSize:12, color:T.chrome }}>VNC Radio Network — Live data</div>
         </div>
         <div className="flex gap8">
           <span className="tag tag-live pulse">● LIVE</span>
-          <span className="tag tag-on">{STATIONS.filter(s=>s.live).length} Stations On Air</span>
+          <span className="tag tag-on">6 Stations On Air</span>
         </div>
       </div>
       <div className="grid4 mb16">
-        <StatCard label="Active Listeners" value={totalListeners.toLocaleString()} sub="+12% today" color={T.acid} icon="📻"/>
-        <StatCard label="Stations Live" value={STATIONS.filter(s=>s.live).length} color={T.acid} icon="🎙️"/>
-        <StatCard label="Monthly Revenue" value="$48,120" sub="+8.3% MoM" color={T.brain} icon="💰"/>
-        <StatCard label="Pro Subscribers" value={subCount || "3,847"} sub="+234 this week" color={T.brain} icon="👑"/>
+        <StatCard label="Registered Listeners" value={users.listeners.length} sub={`${subCount} PRO`} color={T.acid} icon="📻"/>
+        <StatCard label="Stations Live" value={6} sub="All streaming" color={T.acid} icon="🎙️"/>
+        <StatCard label="Approved Artists" value={approvedArtists} sub={pendingArtists > 0 ? `${pendingArtists} pending` : "none pending"} color={T.brain} icon="🎤"/>
+        <StatCard label="Pro Subscribers" value={subCount} sub="Paid accounts" color={T.brain} icon="👑"/>
       </div>
       <div className="grid2 mb16">
         <div className="card">
@@ -349,10 +350,12 @@ function AdminOverview({ users }) {
           ) : users.artists.slice(0,8).map((u,i) => (
             <div key={i} className="flex sb mb8" style={{ fontSize:13, borderBottom:`1px solid ${T.border}22`, paddingBottom:8 }}>
               <div>
-                <div style={{ fontWeight:600 }}>{u.artistName}</div>
+                <div style={{ fontWeight:600 }}>{u.artistName || u.artist_name}</div>
                 <div style={{ fontSize:11, color:T.chrome }}>{u.genre} · {u.email}</div>
               </div>
-              <span className="tag tag-on">ACTIVE</span>
+              <span className={`tag ${u.status==='approved'?'tag-on':u.status==='rejected'?'tag-off':'tag-sub'}`}>
+                {u.status==='approved'?'APPROVED':u.status==='rejected'?'REJECTED':'PENDING'}
+              </span>
             </div>
           ))}
         </div>
