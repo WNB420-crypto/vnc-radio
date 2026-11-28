@@ -2465,6 +2465,29 @@ export default function App() {
             onChange={e => setPlayerState(ps => ({ ...ps, volume: parseFloat(e.target.value) }))}
             style={{ width:56, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none", flexShrink:0 }}
           />
+          {/* Share */}
+          <button
+            onClick={() => {
+              const stationName = dockStation?.name || "VNC Radio";
+              const trackInfo = dockNowPlaying ? `${dockNowPlaying.title}${dockNowPlaying.artist ? ` — ${dockNowPlaying.artist}` : ""}` : null;
+              const shareData = {
+                title: "VNC Radio",
+                text: trackInfo ? `🎵 Listening to ${trackInfo} on ${stationName} — VNC Radio` : `🎵 Tuned into ${stationName} on VNC Radio`,
+                url: "https://vnc-radio-app-production.up.railway.app/",
+              };
+              if (navigator.share) {
+                navigator.share(shareData).catch(() => {});
+              } else {
+                navigator.clipboard?.writeText(shareData.url).then(() => {
+                  notify("Link copied!", "success");
+                }).catch(() => {
+                  notify("vnc-radio-app-production.up.railway.app", "info");
+                });
+              }
+            }}
+            title="Share VNC Radio"
+            style={{ background:T.border, border:"none", color:T.acid, borderRadius:50, width:34, height:34, fontSize:15, cursor:"pointer", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}
+          >↑</button>
           {/* Stop */}
           <button
             onClick={() => {
