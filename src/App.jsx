@@ -1516,14 +1516,9 @@ export default function App() {
   // Fetch all users for admin — server-side, bypasses RLS
   const fetchUsers = async (creds) => {
     try {
-      const res = await fetch("/api/admin-users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adminUser: creds.user, adminPass: creds.pass }),
-      });
+      const res = await fetch("/api/artists");
       const data = await res.json();
-      console.log('[fetchUsers] response:', JSON.stringify(data));
-      setUsers({ listeners: data.listeners || [], artists: data.artists || [] });
+      setUsers(prev => ({ ...prev, artists: data.artists || [] }));
     } catch (err) {
       console.error('[fetchUsers] error:', err);
     }

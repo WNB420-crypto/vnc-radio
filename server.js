@@ -239,6 +239,18 @@ http.createServer(async (req, res) => {
     return;
   }
 
+  // ── 6b. GET ARTISTS (no-auth, used by admin dashboard) ────────────────────
+  if (req.method === 'GET' && pathname === '/api/artists') {
+    try {
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const { data: artists } = await supabaseAdmin.from('artists').select('*');
+      jsonRes(res, 200, { artists: artists || [] });
+    } catch (err) {
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
   // ── 7. FETCH ALL USERS (admin) ─────────────────────────────────────────────
   if (req.method === 'POST' && pathname === '/api/admin-users') {
     try {
