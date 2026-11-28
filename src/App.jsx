@@ -139,6 +139,139 @@ const STATIONS = [
 ];
 
 // ============================================================
+// NOW PLAYING STORY CARD GENERATOR
+// Draws a 9:16 canvas card suitable for Instagram Stories / TikTok
+// ============================================================
+async function generateNowPlayingCard({ station, nowPlaying, logoUrl }) {
+  const W = 1080, H = 1920;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  // Helper: load an image cross-origin
+  const loadImg = (src) => new Promise((res, rej) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => res(img);
+    img.onerror = () => res(null); // fail silently — keep drawing without it
+    img.src = src;
+  });
+
+  // ── Background: station poster blurred, then dark overlay ──
+  const posterImg = station?.poster ? await loadImg(station.poster) : null;
+  if (posterImg) {
+    ctx.filter = "blur(60px) brightness(0.35)";
+    // scale to cover
+    const scale = Math.max(W / posterImg.width, H / posterImg.height);
+    const sw = posterImg.width * scale, sh = posterImg.height * scale;
+    ctx.drawImage(posterImg, (W - sw) / 2, (H - sh) / 2, sw, sh);
+    ctx.filter = "none";
+  } else {
+    ctx.fillStyle = "#111114";
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Dark gradient overlay top + bottom
+  const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.5);
+  topGrad.addColorStop(0, "rgba(0,0,0,0.85)");
+  topGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = topGrad; ctx.fillRect(0, 0, W, H);
+
+  const botGrad = ctx.createLinearGradient(0, H * 0.5, 0, H);
+  botGrad.addColorStop(0, "rgba(0,0,0,0)");
+  botGrad.addColorStop(1, "rgba(0,0,0,0.92)");
+  ctx.fillStyle = botGrad; ctx.fillRect(0, 0, W, H);
+
+  // ── Station avatar / poster centered ──
+  const avatarImg = station?.avatar ? await loadImg(station.avatar) : posterImg;
+  if (avatarImg) {
+    const r = 320;
+    const cx = W / 2, cy = H * 0.42;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(avatarImg, cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+    // Acid green ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = "#C7FF3D";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+  }
+
+  // ── VNC Radio logo top-left ──
+  const logoImg = logoUrl ? await loadImg(logoUrl) : null;
+  if (logoImg) {
+    const lh = 90;
+    const lw = logoImg.width * (lh / logoImg.height);
+    ctx.drawImage(logoImg, 60, 70, lw, lh);
+  }
+
+  // ── "NOW PLAYING" label ──
+  ctx.fillStyle = "#C7FF3D";
+  ctx.font = "bold 52px 'Arial Narrow', Arial, sans-serif";
+  ctx.letterSpacing = "8px";
+  ctx.textAlign = "center";
+  ctx.fillText("NOW PLAYING", W / 2, H * 0.68);
+
+  // ── Track title ──
+  const title = nowPlaying?.title || station?.name || "VNC Radio";
+  ctx.fillStyle = "#F6F3E8";
+  ctx.font = "bold 88px Arial, sans-serif";
+  ctx.letterSpacing = "0px";
+  // Word wrap at ~18 chars per line
+  const wrapText = (text, maxWidth) => {
+    const words = text.split(" ");
+    const lines = [];
+    let line = "";
+    for (const w of words) {
+      const test = line ? line + " " + w : w;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line); line = w;
+      } else { line = test; }
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+  const titleLines = wrapText(title, W - 120);
+  titleLines.slice(0, 3).forEach((ln, i) => {
+    ctx.fillText(ln, W / 2, H * 0.74 + i * 100);
+  });
+
+  // ── Artist ──
+  if (nowPlaying?.artist) {
+    ctx.fillStyle = "#F08AB8";
+    ctx.font = "600 62px Arial, sans-serif";
+    ctx.fillText(nowPlaying.artist, W / 2, H * 0.74 + titleLines.slice(0, 3).length * 100 + 20);
+  }
+
+  // ── Station name pill ──
+  const pillY = H * 0.88;
+  const pillText = station?.name || "VNC Radio";
+  ctx.font = "bold 46px Arial, sans-serif";
+  const pillW = ctx.measureText(pillText).width + 80;
+  const pillX = (W - pillW) / 2;
+  ctx.fillStyle = "rgba(199,255,61,0.15)";
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY - 50, pillW, 72, 36);
+  ctx.fill();
+  ctx.strokeStyle = "#C7FF3D";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = "#C7FF3D";
+  ctx.fillText(pillText, W / 2, pillY + 12);
+
+  // ── URL footer ──
+  ctx.fillStyle = "rgba(246,243,232,0.4)";
+  ctx.font = "38px Arial, sans-serif";
+  ctx.fillText("vnc-radio-app-production.up.railway.app", W / 2, H - 80);
+
+  return canvas;
+}
+
+// ============================================================
 // UTILITIES
 // ============================================================
 function Waveform({ bars=12, height=28, active=true }) {
@@ -2465,27 +2598,48 @@ export default function App() {
             onChange={e => setPlayerState(ps => ({ ...ps, volume: parseFloat(e.target.value) }))}
             style={{ width:56, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none", flexShrink:0 }}
           />
-          {/* Share */}
+          {/* Share — generates a Story card image then opens native share sheet */}
           <button
-            onClick={() => {
+            onClick={async () => {
               const stationName = dockStation?.name || "VNC Radio";
-              const trackInfo = dockNowPlaying ? `${dockNowPlaying.title}${dockNowPlaying.artist ? ` — ${dockNowPlaying.artist}` : ""}` : null;
-              const shareData = {
-                title: "VNC Radio",
-                text: trackInfo ? `🎵 Listening to ${trackInfo} on ${stationName} — VNC Radio` : `🎵 Tuned into ${stationName} on VNC Radio`,
-                url: "https://vnc-radio-app-production.up.railway.app/",
-              };
+              const trackInfo = dockNowPlaying
+                ? `${dockNowPlaying.title}${dockNowPlaying.artist ? ` — ${dockNowPlaying.artist}` : ""}`
+                : null;
+              const shareText = trackInfo
+                ? `🎵 ${trackInfo} on ${stationName}`
+                : `🎵 Tuned into ${stationName} on VNC Radio`;
+              const shareUrl = "https://vnc-radio-app-production.up.railway.app/";
+
+              // Try to generate a branded story card and share as image file
+              // (iOS share sheet will show Instagram Stories as a destination)
+              if (navigator.share && typeof navigator.canShare === "function") {
+                try {
+                  const canvas = await generateNowPlayingCard({
+                    station: dockStation,
+                    nowPlaying: dockNowPlaying,
+                    logoUrl: "/vnc-radio-logo.png",
+                  });
+                  const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+                  const file = new File([blob], "vnc-radio-now-playing.png", { type: "image/png" });
+                  if (navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: "VNC Radio", text: shareText });
+                    return;
+                  }
+                } catch (_) { /* fall through */ }
+              }
+
+              // Fallback: share URL only (non-image share sheet, or desktop copy)
               if (navigator.share) {
-                navigator.share(shareData).catch(() => {});
+                navigator.share({ title: "VNC Radio", text: shareText, url: shareUrl }).catch(() => {});
               } else {
-                navigator.clipboard?.writeText(shareData.url).then(() => {
+                navigator.clipboard?.writeText(shareUrl).then(() => {
                   notify("Link copied!", "success");
                 }).catch(() => {
                   notify("vnc-radio-app-production.up.railway.app", "info");
                 });
               }
             }}
-            title="Share VNC Radio"
+            title="Share to Instagram Stories / iMessage / more"
             style={{ background:T.border, border:"none", color:T.acid, borderRadius:50, width:34, height:34, fontSize:15, cursor:"pointer", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}
           >↑</button>
           {/* Stop */}
