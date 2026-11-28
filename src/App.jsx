@@ -698,27 +698,20 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const playlistRef = useRef([]); // same
   const subscribed = currentUser?.subscribed || false;
 
-  // ── Load playlist for a station from Supabase Storage ───────
+  // ── Load playlist for a station via server endpoint (service role bypasses RLS) ─
   const loadPlaylist = useCallback(async (stationId) => {
     setLoadingPlaylist(true);
     const folder = STATION_FOLDER[stationId];
     try {
-      const { data, error } = await supabase.storage
-        .from("radio-tracks")
-        .list(folder + "/", { limit: 200, sortBy: { column: "name", order: "asc" } });
-      if (error || !data) return [];
-      const tracks = data.filter(f => f.name && f.name !== ".emptyFolderPlaceholder" && /\.(mp3|m4a)$/i.test(f.name));
+      const res = await fetch(`/api/station-tracks?folder=${encodeURIComponent(folder)}`);
+      const { tracks, error } = await res.json();
+      if (error || !tracks || tracks.length === 0) return [];
       // Shuffle for radio feel
       for (let i = tracks.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
       }
-      // Get public URLs
-      const withUrls = tracks.map(t => {
-        const { data: { publicUrl } } = supabase.storage.from("radio-tracks").getPublicUrl(`${folder}/${t.name}`);
-        return { name: t.name, url: publicUrl };
-      });
-      return withUrls;
+      return tracks; // already { name, url }
     } catch { return []; }
     finally { setLoadingPlaylist(false); }
   }, []);

@@ -403,6 +403,29 @@ http.createServer(async (req, res) => {
     return;
   }
 
+  // ── 11b. STATION TRACKS — list tracks for a station from Storage (service role bypasses RLS) ─
+  if (req.method === 'GET' && pathname === '/api/station-tracks') {
+    try {
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const folder = new URL(req.url, 'http://localhost').searchParams.get('folder') || '';
+      if (!folder || !/^[a-z]+$/.test(folder)) { jsonRes(res, 400, { error: 'invalid folder' }); return; }
+      const { data, error } = await supabaseAdmin.storage
+        .from('radio-tracks')
+        .list(folder + '/', { limit: 200, sortBy: { column: 'name', order: 'asc' } });
+      if (error) { jsonRes(res, 500, { error: error.message }); return; }
+      const tracks = (data || [])
+        .filter(f => f.name && f.name !== '.emptyFolderPlaceholder' && /\.(mp3|m4a)$/i.test(f.name))
+        .map(f => {
+          const { data: { publicUrl } } = supabaseAdmin.storage.from('radio-tracks').getPublicUrl(`${folder}/${f.name}`);
+          return { name: f.name, url: publicUrl };
+        });
+      jsonRes(res, 200, { tracks });
+    } catch (err) {
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
   // ── 11. REFRESH TRACKS (admin — redeploys Liquidsoap to pick up new uploads) ─
   if (req.method === 'POST' && pathname === '/api/refresh-tracks') {
     try {
