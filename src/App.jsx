@@ -1879,6 +1879,12 @@ export default function App() {
   };
 
   const onListenerLogin = async (email, pass) => {
+    // Guest / explore mode — no credentials needed
+    if (!email || !pass) {
+      setCurrentUser({ id: "guest", name: "Guest", guest: true });
+      setView("listener");
+      return { ok: true };
+    }
     const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
     if (error) return { ok: false, msg: error.message };
     const { data: profile } = await supabase.from("listeners").select("*").eq("id", data.user.id).single();
