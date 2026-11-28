@@ -16,6 +16,9 @@ const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY; // service_role k
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const ADMIN_USER        = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASS        = process.env.ADMIN_PASS || 'vnc2024';
+// RV Global (rv-catalog on Railway) — sync approved artists automatically
+const RV_CATALOG_URL      = process.env.RV_CATALOG_URL || 'https://rv-catalog-production.up.railway.app';
+const RV_CATALOG_PASSWORD = process.env.RV_CATALOG_PASSWORD; // matches LOOKUP_PASSWORD env var on rv-catalog
 
 // Supabase admin client (service role — bypasses RLS)
 const supabaseAdmin = (SUPABASE_URL && SUPABASE_SERVICE_KEY)
@@ -246,7 +249,35 @@ http.createServer(async (req, res) => {
       }
       if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
       const status = action === 'approve' ? 'approved' : 'rejected';
+      // Fetch artist profile before updating so we have their details
+      const { data: artist } = await supabaseAdmin.from('artists').select('*').eq('id', artistId).single();
       await supabaseAdmin.from('artists').update({ status }).eq('id', artistId);
+
+      // ── RV Global sync: add approved artist to rv-catalog vault ──
+      if (action === 'approve' && artist && RV_CATALOG_PASSWORD) {
+        try {
+          const rvRes = await fetch(`${RV_CATALOG_URL}/api/add-artist`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Basic ' + Buffer.from(':' + RV_CATALOG_PASSWORD).toString('base64'),
+            },
+            body: JSON.stringify({
+              artistName: artist.artist_name || artist.name,
+              email: artist.email || '',
+              genre: artist.genre || '',
+              label: artist.label || 'Independent',
+              vncRadioId: artistId,
+            }),
+          });
+          const rvData = await rvRes.json().catch(() => ({}));
+          console.log(`RV Global sync for ${artist.artist_name}:`, rvData);
+        } catch (rvErr) {
+          console.error('RV Global sync error (non-fatal):', rvErr.message);
+          // Non-fatal — artist is still approved on VNC Radio
+        }
+      }
+
       jsonRes(res, 200, { ok: true, status });
     } catch (err) {
       jsonRes(res, 500, { error: err.message });

@@ -2228,9 +2228,27 @@ function ArtistDashboard({ user, onLogout, notify }) {
         {isApproved && (
           <div style={{ background:`${T.acid}08`, border:`1px solid ${T.acid}33`, borderRadius:10, padding:20, marginBottom:24 }} className="fade-in">
             <div className="bebas" style={{ fontSize:22, color:T.acid, marginBottom:6 }}>WELCOME BACK, {(user.artist_name || user.artistName || "ARTIST").toUpperCase()}!</div>
-            <div style={{ fontSize:13, color:T.chrome }}>
+            <div style={{ fontSize:13, color:T.chrome, marginBottom:14 }}>
               Upload your MP3 or M4A files below and they'll start playing on your chosen station within 60 seconds.
             </div>
+            {/* RV Global dashboard link */}
+            <a
+              href="https://rv-catalog-production.up.railway.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display:"inline-flex", alignItems:"center", gap:8,
+                background:"linear-gradient(135deg,#0d2a1a,#143d26)",
+                border:"1px solid #34d39944",
+                borderRadius:30, padding:"9px 18px",
+                color:"#34d399", fontWeight:700, fontSize:13,
+                textDecoration:"none",
+              }}
+            >
+              <span style={{ fontSize:16 }}>💰</span>
+              Open RV Global — Royalty Dashboard
+              <span style={{ fontSize:11, opacity:.7 }}>↗</span>
+            </a>
           </div>
         )}
 
