@@ -863,117 +863,90 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const PosterCard = ({ s }) => {
     const isPlaying = playing === s.id;
     const isFav = favorites.includes(s.id);
-    const isHero = heroStation?.id === s.id;
     return (
       <div
         onClick={() => { setHeroStation(s); tuneIn(s.id); }}
         style={{
-          position:"relative", borderRadius:16, overflow:"hidden", cursor:"pointer",
+          position:"relative", borderRadius:20, overflow:"hidden", cursor:"pointer",
           border: isPlaying ? `2px solid ${T.acid}` : `1px solid ${T.border}`,
-          boxShadow: isPlaying ? `0 0 32px ${T.acid}30` : "none",
+          boxShadow: isPlaying ? `0 0 40px ${T.acid}40, 0 4px 24px #000a` : "0 2px 12px #0006",
           transition:"all .25s",
-          minHeight:340,
-          background:T.black,
+          minHeight:380,
+          background:T.slate,
+          display:"flex", flexDirection:"column",
         }}
       >
-        {/* Full-bleed poster artwork */}
-        <img
-          src={s.poster}
-          alt={s.name}
-          style={{
-            position:"absolute", inset:0, width:"100%", height:"100%",
-            objectFit:"cover", objectPosition:"center",
-            filter: isPlaying ? "brightness(0.75)" : "brightness(0.55)",
-            transition:"filter .4s",
-          }}
-        />
-        {/* Gradient overlay — bottom to top, like a hand-posted street flyer */}
-        <div style={{
-          position:"absolute", inset:0,
-          background:"linear-gradient(to top, #000000ee 0%, #00000088 45%, transparent 100%)",
+        {/* Poster art tinted background — full card */}
+        <img src={s.poster} alt="" aria-hidden="true" style={{
+          position:"absolute", inset:0, width:"100%", height:"100%",
+          objectFit:"cover", objectPosition:"center",
+          filter:"brightness(0.25) saturate(0.6)",
+          transition:"filter .4s",
         }}/>
-        {/* Top strip: genre tag + fav */}
-        <div style={{ position:"absolute", top:14, left:14, right:14, display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
-          <span style={{
-            background:"#000000cc", border:`1px solid ${T.border}`,
-            color:T.chrome, fontSize:9, fontWeight:700, letterSpacing:2,
-            padding:"4px 10px", borderRadius:3, textTransform:"uppercase",
-          }}>{s.genre}</span>
-          <button
-            onClick={e => { e.stopPropagation(); toggleFav(s.id); }}
-            style={{ background:"#000000cc", border:`1px solid ${isFav?T.brain:T.border}`, borderRadius:"50%", width:34, height:34, fontSize:16, cursor:"pointer", color:isFav?T.brain:T.chrome, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}
-          >{isFav?"★":"☆"}</button>
-        </div>
-        {/* Playing indicator */}
-        {isPlaying && (
-          <div style={{ position:"absolute", top:14, left:"50%", transform:"translateX(-50%)" }}>
-            <div style={{ background:T.acid, color:T.black, fontSize:9, fontWeight:800, letterSpacing:2, padding:"4px 12px", borderRadius:3, display:"flex", gap:6, alignItems:"center" }}>
-              <span className="pulse" style={{ width:6, height:6, borderRadius:"50%", background:T.black, display:"inline-block" }}/>
-              ON AIR
-            </div>
-          </div>
-        )}
-        {/* Station avatar character — peek from bottom-right */}
-        {s.avatar && (
-          <img src={s.avatar} alt="" aria-hidden="true" style={{
-            position:"absolute", right:-8, bottom:0, height:"62%",
-            objectFit:"contain", objectPosition:"bottom",
-            filter:"drop-shadow(-4px 0 24px #000c)",
-            pointerEvents:"none", zIndex:1,
-            opacity: isPlaying ? 1 : 0.75,
-            transition:"opacity .3s",
-          }}/>
-        )}
-        {/* Bottom content: editorial layout */}
-        <div style={{ position:"absolute", bottom:0, left:0, right:0, padding:"18px 18px 20px" }}>
-          {/* Now playing — compact pill */}
-          {isPlaying && nowPlaying && (
-            <div style={{
-              background:"#000000bb", border:`1px solid ${T.acid}44`,
-              borderRadius:6, padding:"6px 10px", marginBottom:10,
-              display:"flex", alignItems:"center", gap:8,
-            }}>
-              <Waveform bars={6} height={12} active={!buffering}/>
-              <div style={{ flex:1, minWidth:0 }}>
-                <div style={{ fontSize:12, fontWeight:800, fontFamily:"'Barlow Condensed',sans-serif", letterSpacing:.5, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", color:T.ivory }}>
-                  {nowPlaying.title}
-                  {nowPlaying.explicit && <span style={{ marginLeft:6, fontSize:8, background:T.border, color:T.chrome, borderRadius:2, padding:"1px 4px", verticalAlign:"middle" }}>E</span>}
-                </div>
-                <div style={{ fontSize:10, color:T.acid, fontWeight:600 }}>{nowPlaying.artist}</div>
+        {/* Colored top accent bar */}
+        <div style={{ position:"absolute", top:0, left:0, right:0, height:3, background: s.color==="amber"||s.color==="purple" ? T.brain : T.acid, zIndex:2 }}/>
+
+        {/* Avatar — dominant visual, upper 60% of card */}
+        <div style={{ position:"relative", flex:1, minHeight:220, overflow:"hidden", zIndex:1 }}>
+          {s.avatar ? (
+            <img src={s.avatar} alt={s.name} style={{
+              position:"absolute", bottom:0, left:"50%", transform:"translateX(-50%)",
+              height:"115%", objectFit:"contain", objectPosition:"bottom",
+              filter: isPlaying ? "drop-shadow(0 0 24px #C7FF3D88)" : "drop-shadow(0 8px 24px #000c)",
+              transition:"filter .4s",
+            }}/>
+          ) : (
+            <img src={s.poster} alt={s.name} style={{
+              position:"absolute", inset:0, width:"100%", height:"100%",
+              objectFit:"cover", filter:"brightness(0.6)",
+            }}/>
+          )}
+          {/* Top strip */}
+          <div style={{ position:"absolute", top:12, left:12, right:12, display:"flex", justifyContent:"space-between", alignItems:"flex-start", zIndex:3 }}>
+            {isPlaying ? (
+              <div style={{ background:T.acid, color:T.black, fontSize:9, fontWeight:800, letterSpacing:2, padding:"4px 10px", borderRadius:30, display:"flex", gap:5, alignItems:"center" }}>
+                <span className="pulse" style={{ width:5, height:5, borderRadius:"50%", background:T.black, display:"inline-block" }}/> ON AIR
               </div>
-              <div style={{ fontSize:10, color:T.chrome, whiteSpace:"nowrap" }}>
-                {playlist.length > 1 ? `${trackIdx+1}/${playlist.length}` : ""}
+            ) : (
+              <span style={{ background:"#000000bb", border:`1px solid ${T.border}`, color:T.chrome, fontSize:9, fontWeight:700, letterSpacing:2, padding:"4px 10px", borderRadius:30, textTransform:"uppercase" }}>{s.genre}</span>
+            )}
+            <button
+              onClick={e => { e.stopPropagation(); toggleFav(s.id); }}
+              style={{ background:"#000000bb", border:`1px solid ${isFav?T.brain:T.border}`, borderRadius:"50%", width:32, height:32, fontSize:15, cursor:"pointer", color:isFav?T.brain:T.chrome, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center", zIndex:4 }}
+            >{isFav?"★":"☆"}</button>
+          </div>
+        </div>
+
+        {/* Bottom info panel */}
+        <div style={{ position:"relative", zIndex:2, background:"linear-gradient(to bottom, #111114cc, #111114)", padding:"14px 16px 16px", borderTop:`1px solid ${T.border}` }}>
+          {/* Now playing strip */}
+          {isPlaying && nowPlaying && (
+            <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:10, background:`${T.acid}10`, border:`1px solid ${T.acid}33`, borderRadius:8, padding:"5px 10px" }}>
+              <Waveform bars={6} height={11} active={!buffering}/>
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ fontSize:11, fontWeight:800, fontFamily:"'Barlow Condensed',sans-serif", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{nowPlaying.title}</div>
+                <div style={{ fontSize:10, color:T.acid }}>{nowPlaying.artist}</div>
               </div>
             </div>
           )}
-          {/* Station name — big editorial headline */}
-          <div style={{
-            fontFamily:"'Barlow Condensed',sans-serif", fontWeight:900, fontSize:"clamp(26px,4vw,38px)",
-            letterSpacing:1, lineHeight:.95, textTransform:"uppercase", color:T.ivory,
-            textShadow:"0 2px 12px #000a",
-            marginBottom:4,
-          }}>{s.name}</div>
-          <div style={{ fontSize:11, color:T.chrome, letterSpacing:1, marginBottom:12 }}>{s.desc}</div>
-          {/* CTA row */}
+          <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:900, fontSize:28, letterSpacing:.5, lineHeight:.95, textTransform:"uppercase", color:T.ivory, marginBottom:3 }}>{s.name}</div>
+          <div style={{ fontSize:11, color:T.chrome, marginBottom:12 }}>{s.desc}</div>
           <div style={{ display:"flex", gap:8 }} onClick={e => e.stopPropagation()}>
-            <button
-              onClick={() => tuneIn(s.id)}
-              style={{
-                flex:1, padding:"10px 0",
-                background: isPlaying ? T.acid : "rgba(0,0,0,0.7)",
-                color: isPlaying ? T.black : T.ivory,
-                border: isPlaying ? "none" : `1px solid #ffffff44`,
-                borderRadius:6, fontFamily:"'Barlow Condensed',sans-serif",
-                fontSize:14, fontWeight:800, letterSpacing:1, textTransform:"uppercase",
-                cursor:"pointer", transition:"all .2s",
-              }}
-            >
-              {isPlaying && (buffering || loadingPlaylist) ? "⟳ Loading…" : isPlaying ? "■ Stop" : "▶ Play"}
+            <button onClick={() => tuneIn(s.id)} style={{
+              flex:1, padding:"11px 0",
+              background: isPlaying ? T.acid : `${T.acid}18`,
+              color: isPlaying ? T.black : T.acid,
+              border: `1px solid ${isPlaying ? T.acid : T.acid+"44"}`,
+              borderRadius:8, fontFamily:"'Barlow Condensed',sans-serif",
+              fontSize:14, fontWeight:900, letterSpacing:1, textTransform:"uppercase",
+              cursor:"pointer", transition:"all .2s",
+            }}>
+              {isPlaying && (buffering || loadingPlaylist) ? "⟳ Tuning…" : isPlaying ? "■ Stop" : "▶ Tune In"}
             </button>
             {isPlaying && playlist.length > 1 && (
               <>
-                <button onClick={skipPrev} style={{ background:"rgba(0,0,0,0.7)", border:"1px solid #ffffff44", color:T.ivory, borderRadius:6, padding:"10px 14px", fontSize:16, cursor:"pointer" }}>⏮</button>
-                <button onClick={skipNext} style={{ background:"rgba(0,0,0,0.7)", border:"1px solid #ffffff44", color:T.ivory, borderRadius:6, padding:"10px 14px", fontSize:16, cursor:"pointer" }}>⏭</button>
+                <button onClick={skipPrev} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.ivory, borderRadius:8, padding:"10px 13px", fontSize:14, cursor:"pointer" }}>⏮</button>
+                <button onClick={skipNext} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.ivory, borderRadius:8, padding:"10px 13px", fontSize:14, cursor:"pointer" }}>⏭</button>
               </>
             )}
           </div>
@@ -989,12 +962,12 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
       <div style={{
         position:"sticky", top:0, zIndex:100,
         background:"#111114ee", backdropFilter:"blur(12px)",
-        borderBottom:`1px solid ${T.border}`,
+        borderBottom:`2px solid ${T.acid}`,
         padding:"0 20px",
       }}>
         <div style={{ maxWidth:1200, margin:"0 auto", height:64, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
           <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-            <img src={LOGO} alt="VNC Radio" style={{ width:48, height:48, objectFit:"contain" }}/>
+            <img src={LOGO_GIF} alt="VNC Radio" style={{ width:48, height:48, objectFit:"contain", borderRadius:8 }}/>
             <div>
               <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:900, fontSize:18, letterSpacing:1.5, lineHeight:1 }}>VNC RADIO</div>
               <div style={{ fontSize:8, color:T.chrome, letterSpacing:3 }}>SOUND THAT STAYS ON YOUR MIND.</div>
@@ -1029,58 +1002,62 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
         </div>
       )}
 
-      {/* ── NOW PLAYING DOCK — anchored below nav when playing ── */}
+      {/* ── NOW PLAYING DOCK — fixed floating pill at bottom ── */}
       {playing && (
         <div style={{
-          background:`linear-gradient(90deg, ${T.black} 0%, #1c1c20 100%)`,
-          borderBottom:`2px solid ${T.acid}`,
-          padding:"10px 20px",
+          position:"fixed", bottom:20, left:"50%", transform:"translateX(-50%)",
+          zIndex:300,
+          width:"calc(100% - 32px)", maxWidth:680,
+          background:"#18181cee",
+          backdropFilter:"blur(20px)",
+          border:`1px solid ${T.acid}55`,
+          borderRadius:60,
+          boxShadow:`0 8px 40px #000000cc, 0 0 0 1px ${T.acid}22, inset 0 1px 0 #ffffff0a`,
+          padding:"10px 14px 10px 10px",
+          display:"flex", alignItems:"center", gap:12,
         }}>
-          <div style={{ maxWidth:1200, margin:"0 auto", display:"flex", alignItems:"center", gap:14, flexWrap:"wrap" }}>
-            {/* Station mini-poster */}
-            <div style={{ width:40, height:40, borderRadius:6, overflow:"hidden", flexShrink:0 }}>
-              <img src={playingStation?.poster} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/>
-            </div>
-            {/* Track info */}
-            <div style={{ flex:1, minWidth:0 }}>
-              {buffering || loadingPlaylist ? (
-                <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:15, fontWeight:800, color:T.brain }} className="pulse">⟳ Loading station…</div>
-              ) : nowPlaying ? (
-                <>
-                  <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:17, fontWeight:800, letterSpacing:.5, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-                    {nowPlaying.title}
-                    {nowPlaying.explicit && <span style={{ marginLeft:6, fontSize:8, background:T.border, color:T.chrome, borderRadius:2, padding:"1px 4px", verticalAlign:"middle" }}>E</span>}
-                  </div>
-                  <div style={{ fontSize:11, color:T.chrome }}>
-                    <span style={{ color:T.acid, fontWeight:600 }}>{nowPlaying.artist}</span>
-                    {nowPlaying.artist && " · "}
-                    <span>{playingStation?.name}</span>
-                    {playlist.length > 1 && <span style={{ marginLeft:8 }}>({trackIdx+1}/{playlist.length})</span>}
-                  </div>
-                </>
-              ) : (
-                <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:800, fontSize:16 }}>{playingStation?.name}</div>
-              )}
-            </div>
-            {/* Waveform */}
-            {!buffering && nowPlaying && <Waveform bars={14} height={20}/>}
-            {/* Skip */}
-            {playlist.length > 1 && (
-              <div style={{ display:"flex", gap:4 }}>
-                <button onClick={skipPrev} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.ivory, borderRadius:5, padding:"6px 12px", fontSize:15, cursor:"pointer" }}>⏮</button>
-                <button onClick={skipNext} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.ivory, borderRadius:5, padding:"6px 12px", fontSize:15, cursor:"pointer" }}>⏭</button>
-              </div>
+          {/* Station avatar thumbnail */}
+          <div style={{ width:46, height:46, borderRadius:50, overflow:"hidden", flexShrink:0, border:`2px solid ${T.acid}`, position:"relative" }}>
+            <img src={playingStation?.poster} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/>
+            {playingStation?.avatar && (
+              <img src={playingStation.avatar} alt="" style={{ position:"absolute", bottom:0, left:0, width:"100%", height:"100%", objectFit:"cover", objectPosition:"top" }}/>
             )}
-            {/* Volume */}
-            <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-              <span style={{ fontSize:13, color:T.chrome }}>{volume===0?"🔇":volume<0.4?"🔉":"🔊"}</span>
-              <input type="range" min={0} max={1} step={0.02} value={volume}
-                onChange={e => setVolume(parseFloat(e.target.value))}
-                style={{ width:72, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none" }}
-              />
-            </div>
-            <button onClick={stopAudio} style={{ background:"transparent", border:`1px solid ${T.border}`, color:T.chrome, borderRadius:5, padding:"6px 14px", fontSize:12, cursor:"pointer", fontFamily:"'Barlow Condensed',sans-serif", fontWeight:700, letterSpacing:1 }}>■ STOP</button>
           </div>
+          {/* Live pill */}
+          <div style={{ display:"flex", flexDirection:"column", flex:1, minWidth:0 }}>
+            {buffering || loadingPlaylist ? (
+              <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:15, fontWeight:800, color:T.brain }} className="pulse">⟳ Tuning in…</div>
+            ) : nowPlaying ? (
+              <>
+                <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontSize:16, fontWeight:900, letterSpacing:.5, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", lineHeight:1.1 }}>
+                  {nowPlaying.title}
+                  {nowPlaying.explicit && <span style={{ marginLeft:6, fontSize:8, background:T.border, color:T.chrome, borderRadius:2, padding:"1px 4px", verticalAlign:"middle" }}>E</span>}
+                </div>
+                <div style={{ fontSize:11, color:T.chrome, marginTop:1 }}>
+                  <span style={{ color:T.acid, fontWeight:600 }}>{nowPlaying.artist || playingStation?.name}</span>
+                  {playlist.length > 1 && <span style={{ marginLeft:8, opacity:.6 }}>{trackIdx+1}/{playlist.length}</span>}
+                </div>
+              </>
+            ) : (
+              <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:800, fontSize:16 }}>{playingStation?.name}</div>
+            )}
+          </div>
+          {/* Waveform */}
+          {!buffering && <Waveform bars={8} height={18}/>}
+          {/* Controls */}
+          {playlist.length > 1 && (
+            <>
+              <button onClick={skipPrev} style={{ background:"transparent", border:"none", color:T.ivory, fontSize:18, cursor:"pointer", padding:"4px 2px", lineHeight:1 }}>⏮</button>
+              <button onClick={skipNext} style={{ background:"transparent", border:"none", color:T.ivory, fontSize:18, cursor:"pointer", padding:"4px 2px", lineHeight:1 }}>⏭</button>
+            </>
+          )}
+          {/* Volume knob */}
+          <input type="range" min={0} max={1} step={0.02} value={volume}
+            onChange={e => setVolume(parseFloat(e.target.value))}
+            style={{ width:56, accentColor:T.acid, cursor:"pointer", height:4, padding:0, minHeight:"unset", background:"transparent", border:"none", flexShrink:0 }}
+          />
+          {/* Stop */}
+          <button onClick={stopAudio} style={{ background:T.border, border:"none", color:T.chrome, borderRadius:50, width:34, height:34, fontSize:13, cursor:"pointer", fontWeight:700, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}>■</button>
         </div>
       )}
 
@@ -1271,12 +1248,57 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
     <div className="brand-home" style={{backgroundImage:`url(${BG_TEX})`,backgroundSize:"400px",backgroundRepeat:"repeat",backgroundBlendMode:"overlay"}}>
       <header className="brand-nav"><a href="#" className="brand-word"><img src={LOGO_GIF} alt=""/>VNC RADIO<span className="brand-dot">®</span></a><nav><a href="#stations">The stations</a><a href="#artists">For artists</a><button className="btn btn-ghost" onClick={()=>setMode("listener-login")}>Sign in ↗</button></nav></header>
       <main>
-        <section className="brand-hero">
-          <div className="hero-copy"><div className="eyebrow"><span/> INDEPENDENT SOUND. UNLIMITED MINDSET.</div><h1>SOUND THAT<br/>STAYS ON<br/>YOUR <em>MIND.</em></h1><p>Your next favorite sound is out there. Find your frequency. Bring your music. Make some noise.</p><div className="hero-actions"><button className="btn btn-red" onClick={()=>onListenerLogin(null,null)}>Explore stations <span>↗</span></button><button className="btn btn-ghost" onClick={()=>setMode("artist-reg")}>I’m an artist ↗</button></div><div className="hero-foot">MUSIC <span>✦</span> CULTURE <span>✦</span> CONNECTION</div></div>
-          <div className="hero-art"><div className="signal-orbit orbit-one"/><div className="signal-orbit orbit-two"/><div className="signal-orbit orbit-three"/><span className="art-label">TRANSMISSION / 001</span><img src={HERO_3D} alt="VNC Radio 3D render" style={{borderRadius:16,filter:"drop-shadow(0 24px 48px #C7FF3D30)"}}/><span className="art-sticker">GET INSIDE<br/>THE SOUND.</span></div>
+        <section style={{position:"relative",minHeight:"clamp(560px,80vh,800px)",display:"flex",alignItems:"stretch",overflow:"hidden"}}>
+          {/* BG texture layer */}
+          <div style={{position:"absolute",inset:0,backgroundImage:`url(${BG_TEX})`,backgroundSize:"380px",opacity:.18,pointerEvents:"none",zIndex:0}}/>
+          {/* Dark gradient from left */}
+          <div style={{position:"absolute",inset:0,background:"linear-gradient(to right, #111114 0%, #111114cc 45%, #11111400 80%)",zIndex:1}}/>
+          {/* Copy — left side */}
+          <div style={{position:"relative",zIndex:2,flex:"0 0 55%",display:"flex",flexDirection:"column",justifyContent:"center",padding:"clamp(40px,6vw,90px) clamp(24px,5%,80px)"}}>
+            <div className="eyebrow" style={{display:"flex",alignItems:"center",gap:10,marginBottom:24}}><span style={{width:6,height:6,background:"#C7FF3D",borderRadius:"50%",display:"inline-block"}}/> INDEPENDENT SOUND. UNLIMITED MINDSET.</div>
+            <h1 style={{fontFamily:"’Barlow Condensed’,Impact,sans-serif",fontSize:"clamp(64px,8.5vw,120px)",fontWeight:900,lineHeight:.87,letterSpacing:"-2px",margin:"0 0 24px"}}>SOUND THAT<br/>STAYS ON<br/>YOUR <em>MIND.</em></h1>
+            <p style={{fontSize:14,maxWidth:380,color:"#b0b0b5",margin:"0 0 32px",lineHeight:1.7}}>Your next favorite sound is out there. Find your frequency. Bring your music. Make some noise.</p>
+            <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
+              <button className="btn btn-red" onClick={()=>onListenerLogin(null,null)}>Explore stations <span style={{marginLeft:12}}>↗</span></button>
+              <button className="btn btn-ghost" onClick={()=>setMode("artist-reg")}>I’m an artist ↗</button>
+            </div>
+            <div style={{marginTop:40,fontSize:10,letterSpacing:3,color:"#666",display:"flex",gap:16}}>MUSIC <span style={{color:"#F08AB8"}}>✦</span> CULTURE <span style={{color:"#F08AB8"}}>✦</span> CONNECTION</div>
+          </div>
+          {/* 3D render — right side, bleeding off edge */}
+          <div style={{position:"absolute",right:"-4%",top:0,bottom:0,width:"58%",zIndex:1,display:"flex",alignItems:"flex-end",justifyContent:"flex-end"}}>
+            <img src={HERO_3D} alt="VNC Radio 3D render" style={{height:"105%",maxHeight:860,objectFit:"contain",objectPosition:"bottom right",filter:"drop-shadow(-40px 0 60px #C7FF3D18)"}}/>
+          </div>
+          {/* Bottom fade to black */}
+          <div style={{position:"absolute",bottom:0,left:0,right:0,height:120,background:"linear-gradient(to top, #111114, transparent)",zIndex:3,pointerEvents:"none"}}/>
         </section>
         <div className="brand-ticker" aria-hidden="true">TURN IT UP. <span>✦</span> STAY ON THE FREQUENCY. <span>✦</span> VNC RADIO. <span>✦</span> TURN IT UP. <span>✦</span> STAY ON THE FREQUENCY.</div>
-        <section className="brand-section" id="stations"><div className="section-heading"><div><div className="eyebrow">THE NETWORK / STATION PREVIEW</div><h2>FIND YOUR FREQUENCY<span>.</span></h2></div><button className="text-link" onClick={()=>onListenerLogin(null,null)}>Explore all stations ↗</button></div><div className="frequency-grid">{STATIONS.slice(0,3).map((s,i)=><button className={'frequency-card frequency-'+i} key={s.id} onClick={()=>onListenerLogin(null,null)}><div className="frequency-top"><span>CHANNEL / 0{s.id}</span><span>↗</span></div><div className="frequency-art" style={{position:"relative"}}><span className="frequency-number">0{s.id}</span><div className="record-groove"/>{s.avatar&&<img src={s.avatar} alt={s.name} style={{position:"absolute",right:0,bottom:0,height:"120px",objectFit:"contain",filter:"drop-shadow(0 4px 16px #0008)",zIndex:2}}/>}</div><div className="eyebrow">{s.genre}</div><h3>{s.name}</h3><p>{s.desc}</p></button>)}</div></section>
+        <section className="brand-section" id="stations"><div className="section-heading"><div><div className="eyebrow">THE NETWORK / STATION PREVIEW</div><h2>FIND YOUR FREQUENCY<span>.</span></h2></div><button className="text-link" onClick={()=>onListenerLogin(null,null)}>Explore all stations ↗</button></div><div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:20}}>{STATIONS.slice(0,3).map((s,i)=>(
+  <button key={s.id} onClick={()=>onListenerLogin(null,null)} style={{
+    position:"relative",background:"#1b1b1e",border:"1px solid #333338",borderRadius:20,
+    overflow:"hidden",cursor:"pointer",textAlign:"left",padding:0,minHeight:340,
+    display:"flex",flexDirection:"column",transition:"all .2s",
+  }}
+  onMouseEnter={e=>{e.currentTarget.style.borderColor="#C7FF3D";e.currentTarget.style.transform="translateY(-4px)"}}
+  onMouseLeave={e=>{e.currentTarget.style.borderColor="#333338";e.currentTarget.style.transform="translateY(0)"}}>
+    {/* Poster as dim background */}
+    <img src={s.poster} alt="" aria-hidden="true" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",filter:"brightness(0.18) saturate(0.4)"}}/>
+    {/* Accent top bar */}
+    <div style={{position:"absolute",top:0,left:0,right:0,height:3,background:i===1?"#F08AB8":"#C7FF3D"}}/>
+    {/* Avatar portrait fills upper 65% */}
+    <div style={{position:"relative",flex:"0 0 65%",minHeight:200,overflow:"hidden"}}>
+      {s.avatar&&<img src={s.avatar} alt={s.name} style={{position:"absolute",bottom:0,left:"50%",transform:"translateX(-50%)",height:"115%",objectFit:"contain",objectPosition:"bottom",filter:"drop-shadow(0 8px 24px #000c)"}}/>}
+      {/* Channel badge */}
+      <div style={{position:"absolute",top:14,left:14,background:"#000000bb",border:"1px solid #333",borderRadius:30,padding:"3px 10px",fontSize:9,letterSpacing:2,color:"#C7FF3D",fontWeight:700}}>CH / 0{s.id}</div>
+      <div style={{position:"absolute",top:14,right:14,fontSize:16,color:"#C7FF3D"}}>↗</div>
+    </div>
+    {/* Info strip */}
+    <div style={{position:"relative",zIndex:2,padding:"14px 16px 18px",background:"linear-gradient(to bottom,#111114cc,#111114)",borderTop:"1px solid #333338",flex:1}}>
+      <div style={{fontSize:9,letterSpacing:2,color:i===1?"#F08AB8":"#C7FF3D",fontWeight:700,marginBottom:4,textTransform:"uppercase"}}>{s.genre}</div>
+      <h3 style={{fontFamily:"'Barlow Condensed',Impact,sans-serif",fontSize:28,fontWeight:800,margin:"0 0 4px",color:"#F6F3E8",lineHeight:.95}}>{s.name.replace("VNC ","")}</h3>
+      <p style={{fontSize:11,color:"#8a8a8e",margin:0}}>{s.desc}</p>
+    </div>
+  </button>
+))}</div></section>
         <section className="artist-feature" id="artists"><div className="artist-poster"><img src={HERO_3D} alt="VNC Radio campaign: sound that stays on your mind"/></div><div className="artist-copy"><div className="eyebrow">FOR THE ONES MAKING THE SOUND</div><h2>YOUR MUSIC.<br/>YOUR NEXT<br/><em>MOVE.</em></h2><p>Bring your strongest track and your own point of view. Explore the VNC artist portal and take the next step in your release strategy.</p><div className="artist-steps"><span>01 <b>Create your artist profile</b></span><span>02 <b>Explore your music dashboard</b></span><span>03 <b>Get ready for your next release</b></span></div><button className="btn btn-red" onClick={()=>setMode("artist-reg")}>Join as an artist ↗</button><button className="text-link" onClick={()=>setMode("artist-login")}>Artist sign in</button></div></section>
       </main><footer className="brand-footer"><div className="brand-word">VNC RADIO<span className="brand-dot">®</span></div><p>SOUND THAT STAYS ON YOUR MIND.</p><a className="text-link" href="/vnc-radio-source.zip" download>Download redesign source ↓</a><button className="text-link" onClick={()=>setMode("admin")}>Admin login ↗</button></footer>
     </div>
