@@ -687,6 +687,15 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
   const [showSub, setShowSub] = useState(false);
   const [filter, setFilter] = useState("all");
   const [volume, setVolume] = useState(0.8);
+  const [installPrompt, setInstallPrompt] = useState(null);  // PWA install
+  const [showInstallBanner, setShowInstallBanner] = useState(false);
+
+  // ── PWA install prompt ───────────────────────────────────────
+  useEffect(() => {
+    const handler = e => { e.preventDefault(); setInstallPrompt(e); setShowInstallBanner(true); };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
   const [buffering, setBuffering] = useState(false);
   // Playlist state
   const [playlist, setPlaylist] = useState([]);       // array of { name, url }
@@ -752,6 +761,27 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
       const next = (playIdxRef.current + 1) % playlistRef.current.length;
       setTimeout(() => playTrackAt(next, playlistRef.current), 500);
     });
+    // ── Media Session API: lock screen / notification controls ──
+    if ("mediaSession" in navigator) {
+      const info = parseTrackName(track.name);
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: info.title || track.name,
+        artist: info.artist || "VNC Radio",
+        album: "VNC Radio",
+        artwork: [{ src: "/vnc-radio-logo.png", sizes: "512x512", type: "image/png" }],
+      });
+      navigator.mediaSession.setActionHandler("nexttrack", () => {
+        const next = (playIdxRef.current + 1) % playlistRef.current.length;
+        playTrackAt(next, playlistRef.current);
+      });
+      navigator.mediaSession.setActionHandler("previoustrack", () => {
+        const prev = (playIdxRef.current - 1 + playlistRef.current.length) % playlistRef.current.length;
+        playTrackAt(prev, playlistRef.current);
+      });
+      navigator.mediaSession.setActionHandler("stop", () => {
+        if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; }
+      });
+    }
   }, [volume, notify]);
 
   // ── Tune in to a station ─────────────────────────────────────
@@ -849,6 +879,33 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
           </div>
         </div>
       </div>
+
+      {/* ── PWA Install Banner (Android/Desktop) ── */}
+      {showInstallBanner && installPrompt && (
+        <div style={{ background:`${T.acid}15`, borderBottom:`1px solid ${T.acid}44`, padding:"10px 20px", display:"flex", alignItems:"center", justifyContent:"center", gap:12, flexWrap:"wrap" }}>
+          <span style={{ fontSize:13 }}>📲 <strong>Install VNC Radio</strong> — listen without opening your browser</span>
+          <button className="btn btn-sm" style={{ background:T.acid, color:T.black, fontWeight:700 }} onClick={async () => {
+            installPrompt.prompt();
+            await installPrompt.userChoice;
+            setShowInstallBanner(false);
+            setInstallPrompt(null);
+          }}>Add to Home Screen</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setShowInstallBanner(false)}>✕</button>
+        </div>
+      )}
+
+      {/* ── iOS Add to Home Screen tip (shown once, only on iOS Safari) ── */}
+      {!showInstallBanner && (() => {
+        const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+        const dismissed = (() => { try { return localStorage.getItem('vnc-ios-tip'); } catch { return false; } })();
+        return isIOS && !isStandalone && !dismissed;
+      })() && (
+        <div style={{ background:`${T.acid}15`, borderBottom:`1px solid ${T.acid}44`, padding:"10px 20px", display:"flex", alignItems:"center", justifyContent:"center", gap:12, flexWrap:"wrap" }}>
+          <span style={{ fontSize:12 }}>📲 Tap <strong>Share ↑</strong> → <strong>Add to Home Screen</strong> to install VNC Radio and keep music playing</span>
+          <button className="btn btn-ghost btn-sm" onClick={() => { try { localStorage.setItem('vnc-ios-tip','1'); } catch {} setShowInstallBanner(false); }}>Got it</button>
+        </div>
+      )}
 
       {!subscribed && (
         <div style={{ background:`${T.brain}11`, borderBottom:`1px solid ${T.brain}33`, padding:"10px 20px", textAlign:"center" }}>
