@@ -248,8 +248,8 @@ http.createServer(async (req, res) => {
       }
       if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
       const [{ data: listeners }, { data: artists }] = await Promise.all([
-        supabaseAdmin.from('listeners').select('*').order('created_at', { ascending: false }),
-        supabaseAdmin.from('artists').select('*').order('created_at', { ascending: false }),
+        supabaseAdmin.from('listeners').select('*'),
+        supabaseAdmin.from('artists').select('*'),
       ]);
       jsonRes(res, 200, { listeners: listeners || [], artists: artists || [] });
     } catch (err) {
