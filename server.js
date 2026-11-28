@@ -198,6 +198,30 @@ http.createServer(async (req, res) => {
     return;
   }
 
+  // ── 6a. ARTIST PROFILE INSERT (service-role, bypasses RLS) ───────────────
+  if (req.method === 'POST' && pathname === '/api/register-artist-profile') {
+    try {
+      const { userId, artistName, name, genre, label, email } = await readBodyJson(req);
+      if (!userId || !artistName) { jsonRes(res, 400, { error: 'Missing fields' }); return; }
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      // Upsert so duplicate calls don't error
+      const { error } = await supabaseAdmin.from('artists').upsert({
+        id: userId,
+        artist_name: artistName,
+        name: name || artistName,
+        genre: genre || 'Unknown',
+        label: label || 'Independent',
+        email,
+        status: 'pending',
+      }, { onConflict: 'id' });
+      if (error) { jsonRes(res, 500, { error: error.message }); return; }
+      jsonRes(res, 200, { ok: true });
+    } catch (err) {
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
   // ── 6. ARTIST APPROVAL (admin action) ─────────────────────────────────────
   if (req.method === 'POST' && pathname === '/api/approve-artist') {
     try {
