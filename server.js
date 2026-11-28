@@ -351,7 +351,51 @@ http.createServer(async (req, res) => {
     return;
   }
 
-  // ── 11. STATIC FILE SERVING ─────────────────────────────────────────────────
+  // ── 11. REFRESH TRACKS (admin — redeploys Liquidsoap to pick up new uploads) ─
+  if (req.method === 'POST' && pathname === '/api/refresh-tracks') {
+    try {
+      const { adminUser, adminPass } = await readBodyJson(req);
+      if (adminUser !== ADMIN_USER || adminPass !== ADMIN_PASS) {
+        jsonRes(res, 401, { error: 'Unauthorized' }); return;
+      }
+      const RAILWAY_API_TOKEN    = process.env.RAILWAY_API_TOKEN;
+      const LIQUIDSOAP_SERVICE_ID = process.env.LIQUIDSOAP_SERVICE_ID;
+      const ENV_ID               = process.env.RAILWAY_ENVIRONMENT_ID;
+      if (!RAILWAY_API_TOKEN || !LIQUIDSOAP_SERVICE_ID || !ENV_ID) {
+        jsonRes(res, 500, { error: 'Railway redeploy not configured' }); return;
+      }
+
+      // Railway GraphQL API — trigger redeploy of Liquidsoap
+      const mutation = `
+        mutation {
+          serviceInstanceRedeploy(
+            environmentId: "${ENV_ID}",
+            serviceId: "${LIQUIDSOAP_SERVICE_ID}"
+          )
+        }
+      `;
+      const railwayRes = await fetch('https://backboard.railway.com/graphql/v2', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${RAILWAY_API_TOKEN}`,
+        },
+        body: JSON.stringify({ query: mutation }),
+      });
+      const railwayData = await railwayRes.json();
+      if (railwayData.errors) {
+        throw new Error(railwayData.errors[0].message);
+      }
+      console.log('Liquidsoap redeploy triggered via /api/refresh-tracks');
+      jsonRes(res, 200, { ok: true, message: 'Stations refreshing — new tracks will be live in ~60 seconds' });
+    } catch (err) {
+      console.error('refresh-tracks error:', err.message);
+      jsonRes(res, 500, { error: err.message });
+    }
+    return;
+  }
+
+  // ── 12. STATIC FILE SERVING ─────────────────────────────────────────────────
   let filePath = path.join(DIST, pathname === '/' ? 'index.html' : pathname);
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST, 'index.html');
