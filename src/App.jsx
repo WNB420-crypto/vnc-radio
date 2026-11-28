@@ -898,9 +898,10 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe }) {
 // AUTH SCREENS
 // ============================================================
 function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterListener, onRegisterArtist }) {
-  const [mode, setMode] = useState("home"); // home | admin | listener-login | listener-reg | artist-login | artist-reg
+  const [mode, setMode] = useState("home"); // home | admin | listener-login | listener-reg | artist-login | artist-reg | artist-reset
   const [form, setForm] = useState({ user:"", pass:"", name:"", email:"", artistName:"", genre:"", label:"", confirm:"" });
   const [err, setErr] = useState("");
+  const [resetSent, setResetSent] = useState(false);
 
   const adminLogin = async () => {
     const u = form.user.trim(), p = form.pass.trim();
@@ -1043,11 +1044,40 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
           {err && <div className="error-msg mb8">{err}</div>}
           <button className="btn btn-red" style={{ width:"100%" }} onClick={artistLogin}>Sign In</button>
           <div style={{ textAlign:"center", marginTop:12, fontSize:12, color:T.chrome }}>
-            Want to work with VNC?{" "}
+            <button style={{ background:"none", border:"none", color:T.brain, fontSize:12, cursor:"pointer" }} onClick={() => { setMode("artist-reset"); setErr(""); setResetSent(false); }}>Forgot password?</button>
+            {" · "}
             <button style={{ background:"none", border:"none", color:T.brain, fontSize:12, cursor:"pointer" }} onClick={() => { setMode("artist-reg"); setErr(""); }}>Apply now</button>
           </div>
         </div>
         <button className="btn btn-ghost" style={{ width:"100%" }} onClick={back}>← Back</button>
+      </div>
+    </div>
+  );
+
+  if (mode==="artist-reset") return (
+    <div style={{ minHeight:"100vh", background:T.black, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+      <div style={{ width:"100%", maxWidth:380 }}>
+        <div style={{ textAlign:"center", marginBottom:32 }}>
+          <div className="barlow" style={{ fontSize:52, color:T.acid, letterSpacing:4 }}>VNC RADIO</div>
+          <div style={{ fontSize:11, color:T.chrome, letterSpacing:2 }}>RESET PASSWORD</div>
+        </div>
+        <div className="card mb12">
+          {resetSent ? (
+            <div style={{ textAlign:"center", padding:"16px 0" }}>
+              <div style={{ fontSize:32, marginBottom:12 }}>📧</div>
+              <div style={{ color:T.acid, fontWeight:700, marginBottom:8 }}>Check your email</div>
+              <div style={{ fontSize:12, color:T.chrome }}>We sent a password reset link to <b style={{color:T.white}}>{form.email}</b>. Click the link to set a new password.</div>
+            </div>
+          ) : (
+            <>
+              <div style={{ fontSize:12, color:T.chrome, marginBottom:16 }}>Enter the email you signed up with and we'll send you a reset link.</div>
+              <div className="mb12"><label>Email</label><input type="email" value={form.email} onChange={e=>F("email",e.target.value)} placeholder="artist@email.com" onKeyDown={async e=>{ if(e.key==="Enter") { if(!form.email.trim()){setErr("Enter your email");return;} await supabase.auth.resetPasswordForEmail(form.email.trim(),{redirectTo:window.location.origin}); setResetSent(true); setErr(""); } }}/></div>
+              {err && <div className="error-msg mb8">{err}</div>}
+              <button className="btn btn-red" style={{ width:"100%" }} onClick={async()=>{ if(!form.email.trim()){setErr("Enter your email");return;} await supabase.auth.resetPasswordForEmail(form.email.trim(),{redirectTo:window.location.origin}); setResetSent(true); setErr(""); }}>Send Reset Link</button>
+            </>
+          )}
+        </div>
+        <button className="btn btn-ghost" style={{ width:"100%" }} onClick={()=>{ setMode("artist-login"); setErr(""); setResetSent(false); }}>← Back to sign in</button>
       </div>
     </div>
   );
