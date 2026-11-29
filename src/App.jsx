@@ -815,6 +815,22 @@ async function openRVGlobal() {
   }
 }
 
+// Opens SoundoVault already signed in as this artist via magic link SSO
+async function openSoundoVault() {
+  const w = window.open("", "_blank");
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    const res = await fetch("/api/soundovault-link", { method: "POST", headers: { Authorization: "Bearer " + (token || "") } });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.url) throw new Error(j.error || "SoundoVault isn't available right now");
+    if (w) w.location.href = j.url; else window.location.href = j.url;
+  } catch (e) {
+    if (w) w.close();
+    alert(e.message || "Couldn't open SoundoVault. Try again.");
+  }
+}
+
 // Sends a track's details (ISRC included) to RV Global. Non-blocking: an upload never waits on it or fails because of it.
 async function sendTrackToRV(meta, station, file) {
   try {
@@ -2220,9 +2236,48 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
 function ArtistDashboard({ user, onLogout, notify }) {
   const [tab, setTab] = useState("upload");
   const isApproved = user.status === "approved";
+  const [showPwChange, setShowPwChange] = useState(!!(user.must_change_password));
+  const [pwForm, setPwForm] = useState({ newPass: "", confirm: "" });
+  const [pwErr, setPwErr] = useState("");
+  const [pwLoading, setPwLoading] = useState(false);
+
+  async function submitPasswordChange() {
+    if (!pwForm.newPass || pwForm.newPass.length < 6) return setPwErr("Password must be at least 6 characters");
+    if (pwForm.newPass !== pwForm.confirm) return setPwErr("Passwords don't match");
+    setPwLoading(true); setPwErr("");
+    try {
+      const { data: s } = await supabase.auth.getSession();
+      const token = s?.session?.access_token;
+      const res = await fetch("/api/change-password", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (token || "") }, body: JSON.stringify({ newPassword: pwForm.newPass }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) throw new Error(j.error || "Password change failed");
+      setShowPwChange(false);
+      notify("Password updated! You're all set. 🎉");
+    } catch(e) { setPwErr(e.message); }
+    setPwLoading(false);
+  }
 
   return (
     <div style={{ minHeight:"100vh", background:T.black }}>
+
+      {/* Force password change modal */}
+      {showPwChange && (
+        <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", zIndex:9999, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+          <div className="card" style={{ maxWidth:420, width:"100%", padding:32 }}>
+            <div className="bebas" style={{ fontSize:22, color:T.acid, marginBottom:4 }}>SET YOUR PASSWORD</div>
+            <p style={{ fontSize:13, color:T.chrome, marginBottom:20, lineHeight:1.6 }}>
+              Your account uses a temporary password. Choose a new one to secure your portal.
+            </p>
+            {pwErr && <div style={{ background:"#ff444422", border:"1px solid #ff444455", borderRadius:8, padding:"10px 14px", fontSize:13, color:"#ff6b6b", marginBottom:14 }}>{pwErr}</div>}
+            <input className="input" type="password" placeholder="New password (min 6 chars)" value={pwForm.newPass} onChange={e => setPwForm(p=>({...p, newPass:e.target.value}))} style={{ marginBottom:10 }} />
+            <input className="input" type="password" placeholder="Confirm new password" value={pwForm.confirm} onChange={e => setPwForm(p=>({...p, confirm:e.target.value}))} onKeyDown={e=>e.key==="Enter"&&submitPasswordChange()} style={{ marginBottom:16 }} />
+            <button className="btn btn-red" style={{ width:"100%", padding:"12px 0" }} onClick={submitPasswordChange} disabled={pwLoading}>
+              {pwLoading ? "Saving..." : "Set Password & Continue →"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div style={{ background:T.slate, borderBottom:`1px solid ${T.border}`, padding:"14px 20px" }}>
         <div style={{ maxWidth:1000, margin:"0 auto", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
@@ -2267,21 +2322,38 @@ function ArtistDashboard({ user, onLogout, notify }) {
               Upload your MP3 or M4A files below and they'll start playing on your chosen station within 60 seconds.
             </div>
             {/* RV Global dashboard link */}
-            <button
-              onClick={openRVGlobal}
-              style={{
-                display:"inline-flex", alignItems:"center", gap:8,
-                background:"linear-gradient(135deg,#0d2a1a,#143d26)",
-                border:"1px solid #34d39944",
-                borderRadius:30, padding:"9px 18px",
-                color:"#34d399", fontWeight:700, fontSize:13,
-                cursor:"pointer",
-              }}
-            >
-              <span style={{ fontSize:16 }}>💰</span>
-              Open RV Global — Royalty Dashboard
-              <span style={{ fontSize:11, opacity:.7 }}>↗</span>
-            </button>
+            <div className="flex gap8 wrap">
+              <button
+                onClick={openRVGlobal}
+                style={{
+                  display:"inline-flex", alignItems:"center", gap:8,
+                  background:"linear-gradient(135deg,#0d2a1a,#143d26)",
+                  border:"1px solid #34d39944",
+                  borderRadius:30, padding:"9px 18px",
+                  color:"#34d399", fontWeight:700, fontSize:13,
+                  cursor:"pointer",
+                }}
+              >
+                <span style={{ fontSize:16 }}>💰</span>
+                RV Global — Royalty Dashboard
+                <span style={{ fontSize:11, opacity:.7 }}>↗</span>
+              </button>
+              <button
+                onClick={openSoundoVault}
+                style={{
+                  display:"inline-flex", alignItems:"center", gap:8,
+                  background:"linear-gradient(135deg,#1a0d2a,#2d1a4a)",
+                  border:"1px solid #7B20F944",
+                  borderRadius:30, padding:"9px 18px",
+                  color:"#A855F7", fontWeight:700, fontSize:13,
+                  cursor:"pointer",
+                }}
+              >
+                <span style={{ fontSize:16 }}>🎵</span>
+                SoundoVault — Artist Portal
+                <span style={{ fontSize:11, opacity:.7 }}>↗</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -2420,7 +2492,7 @@ export default function App() {
       .eq("id", authUser.id)
       .single();
     if (artist) {
-      setCurrentUser({ ...artist, email: authUser.email });
+      setCurrentUser({ ...artist, email: authUser.email, must_change_password: !!(authUser.user_metadata?.must_change_password) });
       setView("artist-dash");
     } else {
       setView("auth");
@@ -2474,7 +2546,7 @@ export default function App() {
       const res = await fetch("/api/artist-profile?id=" + data.user.id);
       const json = await res.json();
       if (!json.artist) return { ok: false, msg: "No artist account found." };
-      setCurrentUser({ ...json.artist, email });
+      setCurrentUser({ ...json.artist, email, must_change_password: !!(data.user.user_metadata?.must_change_password) });
       setView("artist-dash");
       return { ok: true };
     } catch (err) {

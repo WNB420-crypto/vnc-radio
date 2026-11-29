@@ -430,6 +430,74 @@ http.createServer(async (req, res) => {
     return;
   }
 
+  // ── 7c. SOUNDOVAULT SSO LINK — artist gets a one-time magic link into SoundoVault ──
+  if (req.method === 'POST' && pathname === '/api/soundovault-link') {
+    try {
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const SOUNDOVAULT_URL = process.env.SOUNDOVAULT_URL || 'https://soundovault-app-production.up.railway.app';
+      const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const { data: auth } = token ? await supabaseAdmin.auth.getUser(token) : { data: null };
+      const uid = auth?.user?.id; if (!uid) { jsonRes(res, 401, { error: 'Sign in again' }); return; }
+      const { data: artist } = await supabaseAdmin.from('artists').select('*').eq('id', uid).single();
+      if (!artist) { jsonRes(res, 403, { error: 'No artist account found' }); return; }
+      // Generate a magic link so the artist is auto-logged-in on SoundoVault
+      const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+        type: 'magiclink',
+        email: auth.user.email,
+        options: { redirectTo: SOUNDOVAULT_URL + '/portal' },
+      });
+      if (linkErr || !linkData?.properties?.action_link) {
+        jsonRes(res, 500, { error: linkErr?.message || 'Could not generate sign-in link' }); return;
+      }
+      jsonRes(res, 200, { url: linkData.properties.action_link });
+    } catch (e) { jsonRes(res, 500, { error: e.message }); }
+    return;
+  }
+
+  // ── 7d. RESET ALL USER PASSWORDS (admin only) ──────────────────────────────
+  if (req.method === 'POST' && pathname === '/api/admin-reset-passwords') {
+    try {
+      const { adminUser, adminPass, newPassword } = await readBodyJson(req);
+      if (adminUser !== ADMIN_USER || adminPass !== ADMIN_PASS) {
+        jsonRes(res, 401, { error: 'Unauthorized' }); return;
+      }
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      // List all auth users and reset their password + set must_change_password flag
+      const { data: { users }, error: listErr } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+      if (listErr) { jsonRes(res, 500, { error: listErr.message }); return; }
+      const results = [];
+      for (const u of users) {
+        const { error: upErr } = await supabaseAdmin.auth.admin.updateUserById(u.id, {
+          password: newPassword,
+          user_metadata: { ...u.user_metadata, must_change_password: true },
+        });
+        results.push({ email: u.email, ok: !upErr, err: upErr?.message });
+      }
+      const failed = results.filter(r => !r.ok);
+      jsonRes(res, 200, { total: results.length, failed: failed.length, results });
+    } catch (e) { jsonRes(res, 500, { error: e.message }); }
+    return;
+  }
+
+  // ── 7e. CHANGE PASSWORD (authenticated user) ───────────────────────────────
+  if (req.method === 'POST' && pathname === '/api/change-password') {
+    try {
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const { data: auth } = token ? await supabaseAdmin.auth.getUser(token) : { data: null };
+      const uid = auth?.user?.id; if (!uid) { jsonRes(res, 401, { error: 'Not signed in' }); return; }
+      const { newPassword } = await readBodyJson(req);
+      if (!newPassword || newPassword.length < 6) { jsonRes(res, 400, { error: 'Password must be at least 6 characters' }); return; }
+      const { error } = await supabaseAdmin.auth.admin.updateUserById(uid, {
+        password: newPassword,
+        user_metadata: { ...auth.user.user_metadata, must_change_password: false },
+      });
+      if (error) { jsonRes(res, 500, { error: error.message }); return; }
+      jsonRes(res, 200, { ok: true });
+    } catch (e) { jsonRes(res, 500, { error: e.message }); }
+    return;
+  }
+
   // ── 8. FETCH ALL USERS (admin) ─────────────────────────────────────────────
   if (req.method === 'POST' && pathname === '/api/admin-users') {
     try {
