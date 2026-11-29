@@ -798,6 +798,23 @@ function AdminDashboard({ onLogout, notify, users, adminCreds, onRefreshUsers })
 
 // ── Helper: parse structured filename to display label ───────
 // Format: ArtistName--TrackTitle[_feat_X]--Year[_E].(mp3|m4a)
+// Opens RV Global already signed in as this artist (a one-time link from our server), so no password is asked.
+// The tab opens first, inside the tap, so phones don't block it as a pop-up.
+async function openRVGlobal() {
+  const w = window.open("", "_blank");
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    const res = await fetch("/api/rv-portal-link", { method: "POST", headers: { Authorization: "Bearer " + (token || "") } });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.url) throw new Error(j.error || "RV Global isn't available right now");
+    if (w) w.location.href = j.url; else window.location.href = j.url;
+  } catch (e) {
+    if (w) w.close();
+    alert(e.message || "Couldn't open RV Global. Try again.");
+  }
+}
+
 // Sends a track's details (ISRC included) to RV Global. Non-blocking: an upload never waits on it or fails because of it.
 async function sendTrackToRV(meta, station, file) {
   try {
@@ -2244,23 +2261,21 @@ function ArtistDashboard({ user, onLogout, notify }) {
               Upload your MP3 or M4A files below and they'll start playing on your chosen station within 60 seconds.
             </div>
             {/* RV Global dashboard link */}
-            <a
-              href="https://rv-catalog-production.up.railway.app/"
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              onClick={openRVGlobal}
               style={{
                 display:"inline-flex", alignItems:"center", gap:8,
                 background:"linear-gradient(135deg,#0d2a1a,#143d26)",
                 border:"1px solid #34d39944",
                 borderRadius:30, padding:"9px 18px",
                 color:"#34d399", fontWeight:700, fontSize:13,
-                textDecoration:"none",
+                cursor:"pointer",
               }}
             >
               <span style={{ fontSize:16 }}>💰</span>
               Open RV Global — Royalty Dashboard
               <span style={{ fontSize:11, opacity:.7 }}>↗</span>
-            </a>
+            </button>
           </div>
         )}
 

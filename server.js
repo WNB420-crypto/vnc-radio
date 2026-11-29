@@ -391,6 +391,22 @@ http.createServer(async (req, res) => {
     return;
   }
 
+  // ── 7a2. RV GLOBAL SIGN-IN LINK — an approved artist gets a one-time link (5 min) into their own RV Global page ──
+  if (req.method === 'POST' && pathname === '/api/rv-portal-link') {
+    try {
+      if (!supabaseAdmin || !RV_CATALOG_PASSWORD) { jsonRes(res, 500, { error: 'RV Global is not connected' }); return; }
+      const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const { data: auth } = token ? await supabaseAdmin.auth.getUser(token) : { data: null };
+      const uid = auth?.user?.id; if (!uid) { jsonRes(res, 401, { error: 'Sign in again to open RV Global' }); return; }
+      const { data: artist } = await supabaseAdmin.from('artists').select('*').eq('id', uid).single();
+      if (!artist || artist.status !== 'approved') { jsonRes(res, 403, { error: 'RV Global opens once your artist account is approved' }); return; }
+      const body = Buffer.from(JSON.stringify({ a: artist.artist_name || artist.name, id: uid, exp: Date.now() + 5 * 60 * 1000 })).toString('base64url');
+      const sig = require('crypto').createHmac('sha256', 'sso:' + RV_CATALOG_PASSWORD).update(body).digest('base64url');
+      jsonRes(res, 200, { url: `${RV_CATALOG_URL}/sso?t=${body}.${sig}` });
+    } catch (e) { jsonRes(res, 500, { error: e.message }); }
+    return;
+  }
+
   // ── 7b. RV GLOBAL TRACK — an approved artist's upload (with ISRC) goes to RV Global ──
   if (req.method === 'POST' && pathname === '/api/rv-track') {
     try {
