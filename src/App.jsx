@@ -2340,7 +2340,8 @@ function ArtistDashboard({ user, onLogout, notify }) {
           <div style={{ background:`${T.brain}11`, border:`1px solid ${T.brain}44`, borderRadius:10, padding:20, marginBottom:24 }} className="fade-in">
             <div className="bebas" style={{ fontSize:18, color:T.brain, marginBottom:6 }}>APPLICATION UNDER REVIEW</div>
             <div style={{ fontSize:13, color:T.chrome, lineHeight:1.7 }}>
-              Your artist application is pending approval from the VNC Radio team. Once approved, you'll be able to upload tracks directly to our stations.
+              Your artist application is pending approval from the VNC Radio team. Once approved, you'll be able to upload tracks directly to our stations
+              and access your <strong style={{ color:"#A855F7" }}>SoundoVault</strong> artist portal and <strong style={{ color:"#34d399" }}>RV Global</strong> royalty dashboard.
               We typically review applications within 24–48 hours.
             </div>
             <div className="flex gap8 mt12 wrap">
@@ -2353,42 +2354,56 @@ function ArtistDashboard({ user, onLogout, notify }) {
 
         {/* Approved welcome */}
         {isApproved && (
-          <div style={{ background:`${T.acid}08`, border:`1px solid ${T.acid}33`, borderRadius:10, padding:20, marginBottom:24 }} className="fade-in">
-            <div className="bebas" style={{ fontSize:22, color:T.acid, marginBottom:6 }}>WELCOME BACK, {(user.artist_name || user.artistName || "ARTIST").toUpperCase()}!</div>
-            <div style={{ fontSize:13, color:T.chrome, marginBottom:14 }}>
-              Upload your MP3 or M4A files below and they'll start playing on your chosen station within 60 seconds.
+          <div className="fade-in" style={{ marginBottom:24 }}>
+            <div style={{ background:`${T.acid}08`, border:`1px solid ${T.acid}33`, borderRadius:10, padding:20, marginBottom:14 }}>
+              <div className="bebas" style={{ fontSize:22, color:T.acid, marginBottom:6 }}>WELCOME BACK, {(user.artist_name || user.artistName || "ARTIST").toUpperCase()}!</div>
+              <div style={{ fontSize:13, color:T.chrome }}>
+                Upload your MP3 or M4A files below and they'll start playing on your chosen station within 60 seconds.
+              </div>
             </div>
-            {/* RV Global dashboard link */}
-            <div className="flex gap8 wrap">
+
+            {/* Platform access cards */}
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+              {/* RV Global card */}
               <button
                 onClick={openRVGlobal}
                 style={{
-                  display:"inline-flex", alignItems:"center", gap:8,
-                  background:"linear-gradient(135deg,#0d2a1a,#143d26)",
-                  border:"1px solid #34d39944",
-                  borderRadius:30, padding:"9px 18px",
-                  color:"#34d399", fontWeight:700, fontSize:13,
-                  cursor:"pointer",
+                  background:"linear-gradient(145deg,#0a2018,#0f2d1e)",
+                  border:"1px solid #34d39933",
+                  borderRadius:12, padding:"16px 14px",
+                  color:"inherit", cursor:"pointer",
+                  textAlign:"left", transition:"border-color .2s,transform .15s",
                 }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor="#34d39966"; e.currentTarget.style.transform="translateY(-1px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor="#34d39933"; e.currentTarget.style.transform="none"; }}
               >
-                <span style={{ fontSize:16 }}>💰</span>
-                RV Global — Royalty Dashboard
-                <span style={{ fontSize:11, opacity:.7 }}>↗</span>
+                <div style={{ fontSize:24, marginBottom:8 }}>💰</div>
+                <div style={{ fontWeight:800, fontSize:14, color:"#34d399", marginBottom:4 }}>RV Global</div>
+                <div style={{ fontSize:11, color:T.chrome, lineHeight:1.5 }}>
+                  Royalty tracking &amp; earnings dashboard. Streams sync automatically from your VNC Radio uploads.
+                </div>
+                <div style={{ marginTop:10, fontSize:11, color:"#34d39988", fontWeight:600 }}>OPEN DASHBOARD ↗</div>
               </button>
+
+              {/* SoundoVault card */}
               <button
                 onClick={openSoundoVault}
                 style={{
-                  display:"inline-flex", alignItems:"center", gap:8,
-                  background:"linear-gradient(135deg,#1a0d2a,#2d1a4a)",
-                  border:"1px solid #7B20F944",
-                  borderRadius:30, padding:"9px 18px",
-                  color:"#A855F7", fontWeight:700, fontSize:13,
-                  cursor:"pointer",
+                  background:"linear-gradient(145deg,#130a1f,#1e1035)",
+                  border:"1px solid #7B20F933",
+                  borderRadius:12, padding:"16px 14px",
+                  color:"inherit", cursor:"pointer",
+                  textAlign:"left", transition:"border-color .2s,transform .15s",
                 }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor="#7B20F966"; e.currentTarget.style.transform="translateY(-1px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor="#7B20F933"; e.currentTarget.style.transform="none"; }}
               >
-                <span style={{ fontSize:16 }}>🎵</span>
-                SoundoVault — Artist Portal
-                <span style={{ fontSize:11, opacity:.7 }}>↗</span>
+                <div style={{ fontSize:24, marginBottom:8 }}>🎵</div>
+                <div style={{ fontWeight:800, fontSize:14, color:"#A855F7", marginBottom:4 }}>SoundoVault</div>
+                <div style={{ fontSize:11, color:T.chrome, lineHeight:1.5 }}>
+                  Artist contract portal &amp; distribution hub. Sign in automatically with your VNC Radio account.
+                </div>
+                <div style={{ marginTop:10, fontSize:11, color:"#A855F788", fontWeight:600 }}>OPEN PORTAL ↗</div>
               </button>
             </div>
           </div>
