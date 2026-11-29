@@ -1403,27 +1403,33 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
     }
   };
 
-  const listenerLogin = () => {
-    const result = onListenerLogin(form.email.trim(), form.pass);
+  const listenerLogin = async () => {
+    setErr("");
+    const result = await onListenerLogin(form.email.trim(), form.pass);
     if (!result.ok) setErr(result.msg);
   };
 
-  const artistLogin = () => {
-    const result = onArtistLogin(form.email.trim(), form.pass);
+  const artistLogin = async () => {
+    setErr("");
+    const result = await onArtistLogin(form.email.trim(), form.pass);
     if (!result.ok) setErr(result.msg);
   };
 
-  const regListener = () => {
+  const regListener = async () => {
     if (!form.name.trim()||!form.email.trim()||!form.pass) return setErr("All fields required");
     if (form.pass!==form.confirm) return setErr("Passwords don't match");
     if (form.pass.length<6) return setErr("Password must be at least 6 characters");
-    onRegisterListener({ name:form.name.trim(), email:form.email.trim(), pass:form.pass, subscribed:false });
+    setErr("");
+    const result = await onRegisterListener({ name:form.name.trim(), email:form.email.trim(), pass:form.pass, subscribed:false });
+    if (result && !result.ok) setErr(result.msg);
   };
 
-  const regArtist = () => {
+  const regArtist = async () => {
     if (!form.artistName.trim()||!form.email.trim()||!form.pass||!form.genre) return setErr("All fields required");
     if (form.pass!==form.confirm) return setErr("Passwords don't match");
-    onRegisterArtist({ artistName:form.artistName.trim(), name:form.name.trim()||form.artistName.trim(), email:form.email.trim(), pass:form.pass, genre:form.genre, label:form.label||"Independent" });
+    setErr("");
+    const result = await onRegisterArtist({ artistName:form.artistName.trim(), name:form.name.trim()||form.artistName.trim(), email:form.email.trim(), pass:form.pass, genre:form.genre, label:form.label||"Independent" });
+    if (result && !result.ok) setErr(result.msg);
   };
 
   const F = (k,v) => { setErr(""); setForm(p=>({...p,[k]:v})); };
