@@ -386,10 +386,28 @@ function AIHelper() {
 // ============================================================
 // ADMIN SECTIONS
 // ============================================================
-function AdminOverview({ users }) {
+function AdminOverview({ users, adminCreds }) {
   const subCount = users.listeners.filter(u => u.subscribed).length;
   const approvedArtists = users.artists.filter(u => u.status === 'approved').length;
   const pendingArtists = users.artists.filter(u => u.status === 'pending').length;
+  const [resetting, setResetting] = useState(false);
+  const [resetResult, setResetResult] = useState(null);
+
+  async function resetAllPasswords() {
+    if (!window.confirm("Reset ALL user passwords to 'vncradio'? They'll be prompted to change it on next login.")) return;
+    setResetting(true); setResetResult(null);
+    try {
+      const res = await fetch("/api/admin-reset-passwords", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adminUser: adminCreds?.user, adminPass: adminCreds?.pass, newPassword: "vncradio" })
+      });
+      const j = await res.json().catch(() => ({}));
+      setResetResult(j);
+    } catch(e) { setResetResult({ error: e.message }); }
+    setResetting(false);
+  }
+
   return (
     <div className="fade-in">
       <div className="flex sb mb16 wrap gap8">
@@ -401,6 +419,25 @@ function AdminOverview({ users }) {
           <span className="tag tag-live pulse">● LIVE</span>
           <span className="tag tag-on">6 Stations On Air</span>
         </div>
+      </div>
+      {/* ── Password Reset Tool ── */}
+      <div className="card mb16" style={{ borderColor: T.brain + "44" }}>
+        <div className="flex sb wrap gap8" style={{ alignItems:"center" }}>
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, marginBottom:2 }}>🔐 Password Reset Tool</div>
+            <div style={{ fontSize:12, color:T.chrome }}>Reset all user passwords to "vncradio" — they'll be forced to set a new one on next login.</div>
+          </div>
+          <button className="btn btn-amber" onClick={resetAllPasswords} disabled={resetting} style={{ whiteSpace:"nowrap" }}>
+            {resetting ? "Resetting…" : "Reset All Passwords"}
+          </button>
+        </div>
+        {resetResult && (
+          <div style={{ marginTop:12, padding:"10px 14px", borderRadius:6, background: resetResult.error ? "#ff444422" : T.acid + "22", border: `1px solid ${resetResult.error ? "#ff4444" : T.acid}44`, fontSize:13 }}>
+            {resetResult.error
+              ? `❌ Error: ${resetResult.error}`
+              : `✅ Done — ${resetResult.total} accounts reset, ${resetResult.failed} failed.`}
+          </div>
+        )}
       </div>
       <div className="grid4 mb16">
         <StatCard label="Registered Listeners" value={users.listeners.length} sub={`${subCount} PRO`} color={T.acid} icon="📻"/>
@@ -751,7 +788,7 @@ function AdminDashboard({ onLogout, notify, users, adminCreds, onRefreshUsers })
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const renderContent = () => {
     switch(tab) {
-      case "overview": return <AdminOverview users={users}/>;
+      case "overview": return <AdminOverview users={users} adminCreds={adminCreds}/>;
       case "stations": return <StationManager notify={notify}/>;
       case "analytics": return <Analytics/>;
       case "artists": return <ArtistPortal notify={notify} users={users} adminCreds={adminCreds} onRefreshUsers={onRefreshUsers}/>;
