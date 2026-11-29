@@ -297,7 +297,58 @@ http.createServer(async (req, res) => {
     return;
   }
 
-  // ── 7. FETCH ALL USERS (admin) ─────────────────────────────────────────────
+  // ── 7. BACKFILL APPROVED ARTISTS → RV GLOBAL (admin, one-time/idempotent) ──
+  if (req.method === 'POST' && pathname === '/api/sync-rv-global') {
+    try {
+      const { adminUser, adminPass } = await readBodyJson(req);
+      if (adminUser !== ADMIN_USER || adminPass !== ADMIN_PASS) {
+        jsonRes(res, 401, { error: 'Unauthorized' }); return;
+      }
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      if (!RV_CATALOG_PASSWORD) { jsonRes(res, 500, { error: 'RV_CATALOG_PASSWORD not set' }); return; }
+
+      const { data: artists, error } = await supabaseAdmin
+        .from('artists')
+        .select('*')
+        .eq('status', 'approved');
+
+      if (error) { jsonRes(res, 500, { error: error.message }); return; }
+
+      const results = [];
+      for (const artist of artists) {
+        const name = artist.artist_name || artist.name || 'Unknown';
+        try {
+          const rvRes = await fetch(`${RV_CATALOG_URL}/api/add-artist`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Basic ' + Buffer.from(':' + RV_CATALOG_PASSWORD).toString('base64'),
+            },
+            body: JSON.stringify({
+              artistName: name,
+              email: artist.email || '',
+              genre: artist.genre || '',
+              label: artist.label || 'Independent',
+              vncRadioId: artist.id,
+            }),
+          });
+          const rvData = await rvRes.json().catch(() => ({}));
+          results.push({ name, ok: rvData.ok, detail: rvData });
+          console.log(`RV sync backfill — ${name}:`, rvData);
+        } catch (err) {
+          results.push({ name, ok: false, detail: err.message });
+          console.error(`RV sync backfill error — ${name}:`, err.message);
+        }
+      }
+
+      jsonRes(res, 200, { ok: true, total: artists.length, results });
+    } catch (e) {
+      jsonRes(res, 500, { error: e.message });
+    }
+    return;
+  }
+
+  // ── 8. FETCH ALL USERS (admin) ─────────────────────────────────────────────
   if (req.method === 'POST' && pathname === '/api/admin-users') {
     try {
       const { adminUser, adminPass } = await readBodyJson(req);
