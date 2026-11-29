@@ -11,11 +11,11 @@ const { createClient } = require('@supabase/supabase-js');
 const SUPABASE_URL      = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const RV_CATALOG_URL    = process.env.RV_CATALOG_URL || 'https://rv-catalog-production.up.railway.app';
-const RV_CATALOG_PASSWORD = process.env.RV_CATALOG_PASSWORD || 'gemellus117';
+const RV_CATALOG_PASSWORD = process.env.RV_CATALOG_PASSWORD;
 
 async function main() {
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-    console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_KEY');
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY || !RV_CATALOG_PASSWORD) {
+    console.error('Missing SUPABASE_URL, SUPABASE_SERVICE_KEY or RV_CATALOG_PASSWORD');
     process.exit(1);
   }
 

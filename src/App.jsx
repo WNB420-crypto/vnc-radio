@@ -798,6 +798,16 @@ function AdminDashboard({ onLogout, notify, users, adminCreds, onRefreshUsers })
 
 // ── Helper: parse structured filename to display label ───────
 // Format: ArtistName--TrackTitle[_feat_X]--Year[_E].(mp3|m4a)
+// Sends a track's details (ISRC included) to RV Global. Non-blocking: an upload never waits on it or fails because of it.
+async function sendTrackToRV(meta, station, file) {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token; if (!token) return;
+    fetch("/api/rv-track", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ title: meta.title || "", featuring: meta.featuring || "", isrc: meta.isrc || "", year: meta.year || "", explicit: meta.explicit || "", station, file }) }).catch(() => {});
+  } catch {}
+}
+
 function parseTrackName(filename) {
   const base = filename.replace(/\.(mp3|m4a)$/i, "");
   const parts = base.split("--");
@@ -1804,6 +1814,7 @@ function ArtistUpload({ user, notify, artistId }) {
           .from("radio-tracks")
           .upload(path, f, { upsert: true, contentType });
         if (error) throw error;
+        sendTrackToRV(meta, station, path);
         setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"done"} : u));
       } catch (err) {
         setUploads(prev => prev.map((u,idx) => idx===i ? {...u, status:"error", error:err.message} : u));
@@ -2028,6 +2039,7 @@ function TrackList({ station, myTracks, loadingTracks, loadMyTracks, notify, use
         if (copyErr) throw copyErr;
         await supabase.storage.from("radio-tracks").remove([oldPath]);
       }
+      sendTrackToRV(editMeta, targetStation, newPath);
       notify("Track updated ✓");
       setEditingTrack(null);
       loadMyTracks();

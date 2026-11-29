@@ -348,6 +348,72 @@ http.createServer(async (req, res) => {
     return;
   }
 
+  // ── 7a. RV GLOBAL FEED — rv-catalog pulls approved artists, uploaded tracks and play counts ──
+  // Auth: Basic with RV_CATALOG_PASSWORD (the same password RV Global uses as LOOKUP_PASSWORD).
+  if (req.method === 'GET' && pathname === '/api/rv-feed') {
+    try {
+      const h = req.headers.authorization || '';
+      const pw = h.startsWith('Basic ') ? Buffer.from(h.slice(6), 'base64').toString().split(':').slice(1).join(':') : '';
+      if (!RV_CATALOG_PASSWORD || pw !== RV_CATALOG_PASSWORD) { jsonRes(res, 401, { error: 'Unauthorized' }); return; }
+      if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      const now = new Date();
+      const def = [0, 1].map(k => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k, 1)); return d.toISOString().slice(0, 7); });
+      const months = (new URL(req.url, 'http://x').searchParams.get('months') || def.join(',')).split(',').filter(m => /^\d{4}-\d{2}$/.test(m)).slice(0, 12);
+      const { data: artistRows } = await supabaseAdmin.from('artists').select('*').eq('status', 'approved');
+      const artists = (artistRows || []).map(a => ({ id: a.id, name: a.artist_name || a.name || '', genre: a.genre || '', label: a.label || 'Independent' }));
+      // Tracks: every station folder in Storage; file names are Artist--Title[_feat_X]--Year[_E].ext
+      const parse = (name) => {
+        const parts = name.replace(/\.(mp3|m4a)$/i, '').split('--');
+        if (parts.length < 2) return { artist: '', title: parts[0].replace(/_/g, ' '), featuring: '', year: '', explicit: false };
+        const titleRaw = (parts[1] || '').replace(/_E$/, ''), fm = titleRaw.match(/^(.+?)_feat_(.+)$/);
+        return { artist: parts[0].replace(/_/g, ' '), title: (fm ? fm[1] : titleRaw).replace(/_/g, ' '), featuring: fm ? fm[2].replace(/_/g, ' ') : '',
+          year: (parts[2] || '').replace(/_E$/, ''), explicit: (parts[2] || '').endsWith('_E') || (parts[1] || '').endsWith('_E') };
+      };
+      const { data: root } = await supabaseAdmin.storage.from('radio-tracks').list('', { limit: 100 });
+      const folders = [...new Set([...(root || []).filter(f => !f.id && /^[a-z]+$/.test(f.name)).map(f => f.name), 'hiphop', 'trap', 'rnb', 'gospel', 'reggae', 'oldschool'])];
+      const tracks = [];
+      for (const folder of folders) {
+        const { data: files } = await supabaseAdmin.storage.from('radio-tracks').list(folder + '/', { limit: 1000 });
+        for (const f of files || []) if (/\.(mp3|m4a)$/i.test(f.name || '')) tracks.push({ ...parse(f.name), station: folder, file: `${folder}/${f.name}`, uploadedAt: f.created_at || '' });
+      }
+      const plays = {};
+      for (const m of months) {
+        const [y, mo] = m.split('-').map(Number);
+        const { data: logs, error } = await supabaseAdmin.from('play_logs').select('artist,title,station')
+          .gte('played_at', new Date(Date.UTC(y, mo - 1, 1)).toISOString()).lt('played_at', new Date(Date.UTC(y, mo, 1)).toISOString()).limit(100000);
+        if (error) throw new Error(error.message);
+        const agg = {};
+        for (const r of logs || []) { const k = `${r.artist}|||${r.title}`; (agg[k] ||= { artist: r.artist, title: r.title, plays: 0, stations: new Set() }).plays++; agg[k].stations.add(r.station); }
+        plays[m] = { total: (logs || []).length, rows: Object.values(agg).map(r => ({ ...r, stations: [...r.stations] })).sort((a, b) => b.plays - a.plays) };
+      }
+      jsonRes(res, 200, { ok: true, generatedAt: new Date().toISOString(), artists, tracks, plays });
+    } catch (e) { jsonRes(res, 500, { error: e.message }); }
+    return;
+  }
+
+  // ── 7b. RV GLOBAL TRACK — an approved artist's upload (with ISRC) goes to RV Global ──
+  if (req.method === 'POST' && pathname === '/api/rv-track') {
+    try {
+      if (!supabaseAdmin || !RV_CATALOG_PASSWORD) { jsonRes(res, 200, { ok: false, skipped: 'RV Global not configured' }); return; }
+      const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const { data: auth } = token ? await supabaseAdmin.auth.getUser(token) : { data: null };
+      const uid = auth?.user?.id; if (!uid) { jsonRes(res, 401, { error: 'Sign in again' }); return; }
+      const { data: artist } = await supabaseAdmin.from('artists').select('*').eq('id', uid).single();
+      if (!artist || artist.status !== 'approved') { jsonRes(res, 403, { error: 'Artist not approved' }); return; }
+      const b = await readBodyJson(req);
+      const rvRes = await fetch(`${RV_CATALOG_URL}/api/add-track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Basic ' + Buffer.from(':' + RV_CATALOG_PASSWORD).toString('base64') },
+        body: JSON.stringify({ artistName: artist.artist_name || artist.name, vncRadioId: uid, title: String(b.title || '').slice(0, 200), featuring: String(b.featuring || '').slice(0, 200),
+          isrc: String(b.isrc || '').slice(0, 20), year: String(b.year || '').slice(0, 4), explicit: String(b.explicit || ''), station: String(b.station || '').slice(0, 30), file: String(b.file || '').slice(0, 300) }),
+      });
+      const rv = await rvRes.json().catch(() => ({}));
+      console.log(`RV Global track sync for ${artist.artist_name}: ${b.title}`, rv);
+      jsonRes(res, 200, { ok: !!rv.ok });
+    } catch (e) { console.error('rv-track error (non-fatal):', e.message); jsonRes(res, 200, { ok: false }); }
+    return;
+  }
+
   // ── 8. FETCH ALL USERS (admin) ─────────────────────────────────────────────
   if (req.method === 'POST' && pathname === '/api/admin-users') {
     try {
