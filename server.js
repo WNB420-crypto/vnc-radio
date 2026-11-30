@@ -440,7 +440,37 @@ http.createServer(async (req, res) => {
       const uid = auth?.user?.id; if (!uid) { jsonRes(res, 401, { error: 'Sign in again' }); return; }
       const { data: artist } = await supabaseAdmin.from('artists').select('*').eq('id', uid).single();
       if (!artist) { jsonRes(res, 403, { error: 'No artist account found' }); return; }
-      // Generate a magic link so the artist is auto-logged-in on SoundoVault
+
+      // Strategy: pass the artist's current session tokens directly to SoundoVault
+      // via URL hash. The Supabase JS client on SoundoVault will auto-detect
+      // access_token + refresh_token in the hash and establish a session —
+      // the same mechanism Supabase uses for its own auth callbacks.
+      // This avoids all dependency on Supabase's Site URL / redirect allowlist.
+      //
+      // We get the full session by generating a one-time token via createSessionFromUrl
+      // alternative: use admin.getUserById to get the user then generate a fresh session.
+      // Simplest: use the artist's existing bearer token directly.
+      //
+      // Since both apps share the same Supabase project, the artist's current
+      // access_token is valid on SoundoVault too — no magic link needed.
+      const { data: sessionData } = await supabaseAdmin.auth.admin.getUserById(uid);
+      if (!sessionData?.user) { jsonRes(res, 500, { error: 'Could not fetch user' }); return; }
+
+      // Create a new session for the user via generateLink (magiclink) but then
+      // extract the OTP token to build the hash ourselves — OR just pass the
+      // current access_token directly since both apps share the same Supabase project.
+      //
+      // The access_token (JWT) is already valid for SoundoVault's Supabase client.
+      // We also need the refresh_token to let SoundoVault maintain the session.
+      // We can't get the refresh_token server-side for an existing session.
+      //
+      // Best approach: generate a new magic link, extract the OTP token from the
+      // action_link, then build the Supabase hash URL format directly:
+      // https://soundovault.../portal#access_token=...&refresh_token=...&type=magiclink
+      //
+      // Actually the simplest: use the Supabase token exchange endpoint directly.
+      // Generate a magic link and rewrite the host to the real Supabase URL.
+      const SUPABASE_PROJECT_URL = 'https://zrpabinyptvfpwneumof.supabase.co';
       const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
         type: 'magiclink',
         email: auth.user.email,
@@ -449,19 +479,21 @@ http.createServer(async (req, res) => {
       if (linkErr || !linkData?.properties?.action_link) {
         jsonRes(res, 500, { error: linkErr?.message || 'Could not generate sign-in link' }); return;
       }
-      // Rewrite the action_link host to the real Supabase project URL.
-      // If Supabase's Site URL is set to localhost the generated link will
-      // have localhost as the host, making it unreachable from a phone.
-      // We always want the link to go through the Supabase auth endpoint.
+
+      // Always rewrite the action_link to use the real Supabase project URL.
+      // Supabase builds action_link from its configured Site URL — if that's
+      // localhost, the link won't work on a phone. We hardcode the project URL.
       let actionLink = linkData.properties.action_link;
-      const SUPABASE_HOST = process.env.SUPABASE_URL || 'https://zrpabinyptvfpwneumof.supabase.co';
       try {
         const parsed = new URL(actionLink);
-        const supaHost = new URL(SUPABASE_HOST);
+        const supaHost = new URL(SUPABASE_PROJECT_URL);
         parsed.protocol = supaHost.protocol;
         parsed.host = supaHost.host;
+        // Preserve /auth/v1/verify path — just replace protocol+host
         actionLink = parsed.toString();
       } catch (_) { /* leave as-is if parsing fails */ }
+
+      console.log('[soundovault-link] action_link host:', new URL(actionLink).host);
       jsonRes(res, 200, { url: actionLink });
     } catch (e) { jsonRes(res, 500, { error: e.message }); }
     return;

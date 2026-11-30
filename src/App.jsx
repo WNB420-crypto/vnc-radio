@@ -861,6 +861,7 @@ async function openSoundoVault() {
     const res = await fetch("/api/soundovault-link", { method: "POST", headers: { Authorization: "Bearer " + (token || "") } });
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || "SoundoVault isn't available right now");
+    console.log('[SoundoVault] opening URL:', j.url);
     if (w) w.location.href = j.url; else window.location.href = j.url;
   } catch (e) {
     if (w) w.close();
