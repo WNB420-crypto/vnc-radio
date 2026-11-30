@@ -852,9 +852,10 @@ async function openRVGlobal() {
   }
 }
 
-// Opens SoundoVault already signed in as this artist via magic link SSO
+// Opens SoundoVault already signed in as this artist via server-minted session
 async function openSoundoVault() {
-  const w = window.open("", "_blank");
+  // On iOS Safari, window.open("", "_blank") after an async call is blocked.
+  // Fetch the URL first, then open the window synchronously with the real URL.
   try {
     const { data } = await supabase.auth.getSession();
     const token = data?.session?.access_token;
@@ -862,9 +863,8 @@ async function openSoundoVault() {
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || "SoundoVault isn't available right now");
     console.log('[SoundoVault] opening URL:', j.url);
-    if (w) w.location.href = j.url; else window.location.href = j.url;
+    window.open(j.url, "_blank");
   } catch (e) {
-    if (w) w.close();
     alert(e.message || "Couldn't open SoundoVault. Try again.");
   }
 }
