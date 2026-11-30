@@ -449,7 +449,20 @@ http.createServer(async (req, res) => {
       if (linkErr || !linkData?.properties?.action_link) {
         jsonRes(res, 500, { error: linkErr?.message || 'Could not generate sign-in link' }); return;
       }
-      jsonRes(res, 200, { url: linkData.properties.action_link });
+      // Rewrite the action_link host to the real Supabase project URL.
+      // If Supabase's Site URL is set to localhost the generated link will
+      // have localhost as the host, making it unreachable from a phone.
+      // We always want the link to go through the Supabase auth endpoint.
+      let actionLink = linkData.properties.action_link;
+      const SUPABASE_HOST = process.env.SUPABASE_URL || 'https://zrpabinyptvfpwneumof.supabase.co';
+      try {
+        const parsed = new URL(actionLink);
+        const supaHost = new URL(SUPABASE_HOST);
+        parsed.protocol = supaHost.protocol;
+        parsed.host = supaHost.host;
+        actionLink = parsed.toString();
+      } catch (_) { /* leave as-is if parsing fails */ }
+      jsonRes(res, 200, { url: actionLink });
     } catch (e) { jsonRes(res, 500, { error: e.message }); }
     return;
   }
