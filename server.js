@@ -441,36 +441,16 @@ http.createServer(async (req, res) => {
       const { data: artist } = await supabaseAdmin.from('artists').select('*').eq('id', uid).single();
       if (!artist) { jsonRes(res, 403, { error: 'No artist account found' }); return; }
 
-      // Strategy: pass the artist's current session tokens directly to SoundoVault
-      // via URL hash. The Supabase JS client on SoundoVault will auto-detect
-      // access_token + refresh_token in the hash and establish a session —
-      // the same mechanism Supabase uses for its own auth callbacks.
-      // This avoids all dependency on Supabase's Site URL / redirect allowlist.
-      //
-      // We get the full session by generating a one-time token via createSessionFromUrl
-      // alternative: use admin.getUserById to get the user then generate a fresh session.
-      // Simplest: use the artist's existing bearer token directly.
-      //
-      // Since both apps share the same Supabase project, the artist's current
-      // access_token is valid on SoundoVault too — no magic link needed.
-      const { data: sessionData } = await supabaseAdmin.auth.admin.getUserById(uid);
-      if (!sessionData?.user) { jsonRes(res, 500, { error: 'Could not fetch user' }); return; }
-
-      // Create a new session for the user via generateLink (magiclink) but then
-      // extract the OTP token to build the hash ourselves — OR just pass the
-      // current access_token directly since both apps share the same Supabase project.
-      //
-      // The access_token (JWT) is already valid for SoundoVault's Supabase client.
-      // We also need the refresh_token to let SoundoVault maintain the session.
-      // We can't get the refresh_token server-side for an existing session.
-      //
-      // Best approach: generate a new magic link, extract the OTP token from the
-      // action_link, then build the Supabase hash URL format directly:
-      // https://soundovault.../portal#access_token=...&refresh_token=...&type=magiclink
-      //
-      // Actually the simplest: use the Supabase token exchange endpoint directly.
-      // Generate a magic link and rewrite the host to the real Supabase URL.
+      // Both apps share the same Supabase project, so the artist's current
+      // access_token (JWT) is already valid on SoundoVault. We generate a
+      // magic link to get a fresh OTP token, extract it from the action_link,
+      // then call Supabase's token-exchange endpoint directly from the server
+      // to get a fresh access_token + refresh_token. We then send the artist
+      // straight to SoundoVault with those tokens in the URL hash.
+      // This bypasses Supabase's Site URL and redirect allowlist entirely.
       const SUPABASE_PROJECT_URL = 'https://zrpabinyptvfpwneumof.supabase.co';
+      const VITE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY;
+
       const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
         type: 'magiclink',
         email: auth.user.email,
@@ -480,21 +460,61 @@ http.createServer(async (req, res) => {
         jsonRes(res, 500, { error: linkErr?.message || 'Could not generate sign-in link' }); return;
       }
 
-      // Always rewrite the action_link to use the real Supabase project URL.
-      // Supabase builds action_link from its configured Site URL — if that's
-      // localhost, the link won't work on a phone. We hardcode the project URL.
-      let actionLink = linkData.properties.action_link;
+      // Extract the OTP token from the action_link query string
+      let sessionUrl;
       try {
-        const parsed = new URL(actionLink);
-        const supaHost = new URL(SUPABASE_PROJECT_URL);
-        parsed.protocol = supaHost.protocol;
-        parsed.host = supaHost.host;
-        // Preserve /auth/v1/verify path — just replace protocol+host
-        actionLink = parsed.toString();
-      } catch (_) { /* leave as-is if parsing fails */ }
+        const actionParsed = new URL(linkData.properties.action_link);
+        // action_link: .../auth/v1/verify?token=<otp>&type=magiclink&redirect_to=...
+        const otp = actionParsed.searchParams.get('token');
+        const type = actionParsed.searchParams.get('type') || 'magiclink';
 
-      console.log('[soundovault-link] action_link host:', new URL(actionLink).host);
-      jsonRes(res, 200, { url: actionLink });
+        if (otp && VITE_ANON_KEY) {
+          // Exchange the OTP for a real session via Supabase REST API
+          const verifyRes = await fetch(`${SUPABASE_PROJECT_URL}/auth/v1/verify`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': VITE_ANON_KEY,
+            },
+            body: JSON.stringify({ token: otp, type, email: auth.user.email }),
+          });
+          if (verifyRes.ok) {
+            const verifyData = await verifyRes.json();
+            const access = verifyData.access_token;
+            const refresh = verifyData.refresh_token;
+            if (access && refresh) {
+              // Build the SoundoVault URL with tokens in the hash —
+              // Supabase JS client auto-detects and sets the session
+              const params = new URLSearchParams({
+                access_token: access,
+                refresh_token: refresh,
+                token_type: 'bearer',
+                type: 'magiclink',
+              });
+              sessionUrl = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
+              console.log('[soundovault-link] direct token handoff to SoundoVault');
+            }
+          }
+        }
+      } catch (verifyErr) {
+        console.warn('[soundovault-link] direct token exchange failed, falling back:', verifyErr.message);
+      }
+
+      // Fallback: rewrite the action_link host to the real Supabase project URL
+      if (!sessionUrl) {
+        let actionLink = linkData.properties.action_link;
+        try {
+          const parsed = new URL(actionLink);
+          const supaHost = new URL(SUPABASE_PROJECT_URL);
+          parsed.protocol = supaHost.protocol;
+          parsed.host = supaHost.host;
+          actionLink = parsed.toString();
+        } catch (_) {}
+        sessionUrl = actionLink;
+        console.log('[soundovault-link] fallback: action_link host:', new URL(sessionUrl).host);
+      }
+
+      jsonRes(res, 200, { url: sessionUrl });
     } catch (e) { jsonRes(res, 500, { error: e.message }); }
     return;
   }
