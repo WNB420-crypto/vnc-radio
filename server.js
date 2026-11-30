@@ -442,72 +442,28 @@ http.createServer(async (req, res) => {
       if (!artist) { jsonRes(res, 403, { error: 'No artist account found' }); return; }
 
       // Both apps share the same Supabase project — same auth, same users.
-      // Strategy: generate a magic link OTP, exchange it server-side for real
-      // access_token + refresh_token, then redirect artist directly to SoundoVault
-      // with those tokens in the URL hash. Supabase JS detectSessionInUrl picks them up.
-      const SUPABASE_PROJECT_URL = 'https://zrpabinyptvfpwneumof.supabase.co';
-      const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY;
-      const SERVICE_KEY = SUPABASE_SERVICE_KEY; // already defined at top of file
-
-      const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
-        type: 'magiclink',
-        email: auth.user.email,
-        options: { redirectTo: SOUNDOVAULT_URL + '/portal' },
+      // Strategy: use supabaseAdmin.auth.admin.createSession() to mint a fresh
+      // server-side session for this user, then send the tokens directly to
+      // SoundoVault in the URL hash. Supabase JS detectSessionInUrl picks them up.
+      // No magic links, no OTP expiry race conditions.
+      const { data: sessionData, error: sessionErr } = await supabaseAdmin.auth.admin.createSession({
+        userId: uid,
       });
-      if (linkErr || !linkData?.properties?.action_link) {
-        jsonRes(res, 500, { error: linkErr?.message || 'Could not generate sign-in link' }); return;
-      }
 
-      // Extract OTP from action_link, exchange it server-side for session tokens
       let sessionUrl;
-      try {
-        const actionParsed = new URL(linkData.properties.action_link);
-        const otp = actionParsed.searchParams.get('token');
-        const otpType = actionParsed.searchParams.get('type') || 'magiclink';
-        console.log('[soundovault-link] otp present:', !!otp, '| anon key present:', !!ANON_KEY, '| service key present:', !!SERVICE_KEY);
-
-        if (otp) {
-          // Use service role key as apikey — it has full auth permissions
-          const apiKey = SERVICE_KEY || ANON_KEY;
-          const verifyRes = await fetch(`${SUPABASE_PROJECT_URL}/auth/v1/verify`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'apikey': apiKey,
-              'Authorization': `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({ token: otp, type: otpType, email: auth.user.email }),
-          });
-          const verifyText = await verifyRes.text();
-          console.log('[soundovault-link] verify status:', verifyRes.status, '| body:', verifyText.slice(0, 200));
-          if (verifyRes.ok) {
-            let verifyData;
-            try { verifyData = JSON.parse(verifyText); } catch (_) {}
-            const access = verifyData?.access_token;
-            const refresh = verifyData?.refresh_token;
-            if (access && refresh) {
-              const params = new URLSearchParams({
-                access_token: access,
-                refresh_token: refresh,
-                token_type: 'bearer',
-                type: 'magiclink',
-              });
-              sessionUrl = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
-              console.log('[soundovault-link] ✓ direct token handoff to SoundoVault');
-            } else {
-              console.warn('[soundovault-link] verify ok but no tokens in response:', verifyText.slice(0, 200));
-            }
-          }
-        }
-      } catch (verifyErr) {
-        console.warn('[soundovault-link] verify fetch failed:', verifyErr.message);
-      }
-
-      // Fallback: send raw action_link (Supabase will redirect to Site URL after verify)
-      if (!sessionUrl) {
-        const actionLink = linkData.properties.action_link;
-        sessionUrl = actionLink;
-        console.log('[soundovault-link] ⚠ fallback to action_link — artist will land on Site URL');
+      if (!sessionErr && sessionData?.session?.access_token && sessionData?.session?.refresh_token) {
+        const { access_token, refresh_token } = sessionData.session;
+        const params = new URLSearchParams({
+          access_token,
+          refresh_token,
+          token_type: 'bearer',
+          type: 'recovery',
+        });
+        sessionUrl = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
+        console.log('[soundovault-link] ✓ fresh session minted, handing off to SoundoVault');
+      } else {
+        console.error('[soundovault-link] createSession failed:', sessionErr?.message);
+        jsonRes(res, 500, { error: sessionErr?.message || 'Could not create session' }); return;
       }
 
       jsonRes(res, 200, { url: sessionUrl });
