@@ -852,18 +852,26 @@ async function openRVGlobal() {
   }
 }
 
-// Opens SoundoVault already signed in as this artist via server-minted session
+// Opens SoundoVault already signed in as this artist.
+// VNC Radio and SoundoVault share the SAME Supabase project, so the
+// artist's current session tokens are already valid on SoundoVault —
+// no server roundtrip needed. We build the URL client-side, then call
+// window.open() synchronously (iOS Safari blocks popup nav after async).
 async function openSoundoVault() {
-  // On iOS Safari, window.open("", "_blank") after an async call is blocked.
-  // Fetch the URL first, then open the window synchronously with the real URL.
+  const SOUNDOVAULT_URL = 'https://soundovault-app-production.up.railway.app';
   try {
     const { data } = await supabase.auth.getSession();
-    const token = data?.session?.access_token;
-    const res = await fetch("/api/soundovault-link", { method: "POST", headers: { Authorization: "Bearer " + (token || "") } });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j.url) throw new Error(j.error || "SoundoVault isn't available right now");
-    console.log('[SoundoVault] opening URL:', j.url);
-    window.open(j.url, "_blank");
+    const session = data?.session;
+    if (!session?.access_token) throw new Error("Sign in again to open SoundoVault");
+    const params = new URLSearchParams({
+      access_token: session.access_token,
+      refresh_token: session.refresh_token,
+      token_type: 'bearer',
+      type: 'recovery',
+    });
+    const url = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
+    console.log('[SoundoVault] opening with existing session tokens');
+    window.open(url, "_blank");
   } catch (e) {
     alert(e.message || "Couldn't open SoundoVault. Try again.");
   }
