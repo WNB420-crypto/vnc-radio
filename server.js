@@ -442,17 +442,24 @@ http.createServer(async (req, res) => {
       if (!artist) { jsonRes(res, 403, { error: 'No artist account found' }); return; }
 
       // Both apps share the same Supabase project — same auth, same users.
-      // Strategy: use supabaseAdmin.auth.admin.createSession() to mint a fresh
-      // server-side session for this user, then send the tokens directly to
-      // SoundoVault in the URL hash. Supabase JS detectSessionInUrl picks them up.
-      // No magic links, no OTP expiry race conditions.
-      const { data: sessionData, error: sessionErr } = await supabaseAdmin.auth.admin.createSession({
-        userId: uid,
+      // Strategy: call the Supabase Admin REST API directly to mint a fresh session
+      // (equivalent to auth.admin.createSession, available in SDK >=2.46 — we call
+      // the REST endpoint directly so it works on any SDK version).
+      // The tokens are sent to SoundoVault in the URL hash; detectSessionInUrl picks them up.
+      const mintRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${uid}/token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+          'apikey': SUPABASE_SERVICE_KEY,
+        },
+        body: JSON.stringify({}),
       });
+      const mintBody = await mintRes.json().catch(() => ({}));
 
       let sessionUrl;
-      if (!sessionErr && sessionData?.session?.access_token && sessionData?.session?.refresh_token) {
-        const { access_token, refresh_token } = sessionData.session;
+      if (mintRes.ok && mintBody?.access_token && mintBody?.refresh_token) {
+        const { access_token, refresh_token } = mintBody;
         const params = new URLSearchParams({
           access_token,
           refresh_token,
@@ -460,10 +467,10 @@ http.createServer(async (req, res) => {
           type: 'recovery',
         });
         sessionUrl = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
-        console.log('[soundovault-link] ✓ fresh session minted, handing off to SoundoVault');
+        console.log('[soundovault-link] ✓ fresh session minted via REST, handing off to SoundoVault');
       } else {
-        console.error('[soundovault-link] createSession failed:', sessionErr?.message);
-        jsonRes(res, 500, { error: sessionErr?.message || 'Could not create session' }); return;
+        console.error('[soundovault-link] mint failed:', mintRes.status, JSON.stringify(mintBody));
+        jsonRes(res, 500, { error: mintBody?.msg || mintBody?.error || 'Could not create session' }); return;
       }
 
       jsonRes(res, 200, { url: sessionUrl });
