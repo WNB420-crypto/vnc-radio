@@ -33,6 +33,15 @@
     <meta name="apple-mobile-web-app-title" content="VNC Radio"/>
     <link rel="apple-touch-icon" href="/vnc-radio-logo.png"/>
     <link rel="manifest" href="/manifest.json"/>
+
+    <!-- Fonts: preconnect first, then load — eliminates @import render-block -->
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,700;1,800;1,900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"/>
+
+    <!-- Preload critical above-the-fold assets -->
+    <link rel="preload" as="image" href="https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_8598851b-0b6b-4b6c-9b38-916724ac8f50.gif" fetchpriority="high"/>
+    <link rel="preload" as="image" href="https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_bf7b41a0-5a00-4a28-9bb6-41459b607653.png" fetchpriority="high"/>
   </head>
   <body>
     <div id="root"></div>

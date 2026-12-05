@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { supabase } from "./supabase.js";
 const LOGO = "/vnc-radio-logo.png";
 const LOGO_GIF = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_8598851b-0b6b-4b6c-9b38-916724ac8f50.gif";
@@ -27,7 +27,6 @@ const T = {
 };
 
 const css = `
-  @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
   body{background:${T.black};color:${T.ivory};font-family:'Inter',sans-serif;min-height:100vh}
   ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:${T.slate}}::-webkit-scrollbar-thumb{background:${T.acid};border-radius:3px}
@@ -266,7 +265,7 @@ async function generateNowPlayingCard({ station, nowPlaying, logoUrl }) {
   // ── URL footer ──
   ctx.fillStyle = "rgba(246,243,232,0.4)";
   ctx.font = "38px Arial, sans-serif";
-  ctx.fillText("vnc-radio-app-production.up.railway.app", W / 2, H - 80);
+  ctx.fillText("vncradio.media", W / 2, H - 80);
 
   return canvas;
 }
@@ -275,14 +274,21 @@ async function generateNowPlayingCard({ station, nowPlaying, logoUrl }) {
 // UTILITIES
 // ============================================================
 function Waveform({ bars=12, height=28, active=true }) {
+  // Stable random values — computed once per bar count, never on re-render
+  const barData = useMemo(() => Array.from({ length:bars }, () => ({
+    min: (Math.random()*4+2).toFixed(1),
+    max: (Math.random()*(height-6)+6).toFixed(1),
+    d:   (Math.random()*0.4+0.4).toFixed(2),
+  })), [bars, height]);
+
   return (
     <div className="flex gap4" style={{ alignItems:"flex-end", height }}>
-      {Array.from({ length:bars }).map((_,i) => (
+      {barData.map((b,i) => (
         <div key={i} className="waveform-bar" style={{
           width:3,
-          "--min":`${Math.random()*4+2}px`,
-          "--max":`${Math.random()*(height-6)+6}px`,
-          "--d":`${(Math.random()*0.4+0.4).toFixed(2)}s`,
+          "--min":`${b.min}px`,
+          "--max":`${b.max}px`,
+          "--d":`${b.d}s`,
           animationDelay:`${(i*0.07).toFixed(2)}s`,
           opacity:active?1:0.3,
           animationPlayState:active?"running":"paused",
@@ -2517,7 +2523,7 @@ export default function App() {
     loadingPlaylist: false,
   });
 
-  const notify = msg => setNotif(msg);
+  const notify = useCallback(msg => setNotif(msg), []);
 
   // Restore session on mount
   useEffect(() => {
