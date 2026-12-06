@@ -869,15 +869,14 @@ async function openSoundoVault() {
     const { data } = await supabase.auth.getSession();
     const session = data?.session;
     if (!session?.access_token) throw new Error("Sign in again to open SoundoVault");
+    // Use query params (not hash) — Brave/iOS strips URL hashes on cross-origin
+    // navigation before the page loads, so the hash never arrives.
+    // SoundoVault reads these params and calls setSession() directly.
     const params = new URLSearchParams({
-      access_token: session.access_token,
-      refresh_token: session.refresh_token,
-      token_type: 'bearer',
-      type: 'recovery',
+      sso_access_token: session.access_token,
+      sso_refresh_token: session.refresh_token,
     });
-    const url = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
-    // Navigate current tab — no popup blocker, no hash-stripping.
-    // Artist taps back (or uses SoundoVault's logout) to return to VNC Radio.
+    const url = `${SOUNDOVAULT_URL}/portal?${params.toString()}`;
     window.location.href = url;
   } catch (e) {
     alert(e.message || "Couldn't open SoundoVault. Try again.");
