@@ -860,20 +860,15 @@ async function openRVGlobal() {
 
 // Opens SoundoVault already signed in as this artist.
 // VNC Radio and SoundoVault share the SAME Supabase project, so the
-// artist's current session tokens are already valid on SoundoVault —
-// no server roundtrip needed. We open the window SYNCHRONOUSLY first
-// (iOS Safari blocks window.open after any await), then navigate it.
+// artist's current session tokens are already valid on SoundoVault.
+// We navigate the current tab (not a popup) to avoid hash-stripping
+// issues with the blank-window trick on iOS Safari.
 async function openSoundoVault() {
   const SOUNDOVAULT_URL = 'https://soundovault-app-production.up.railway.app';
-  // Open the window synchronously in the click handler — Safari requires this.
-  const w = window.open('', '_blank');
   try {
     const { data } = await supabase.auth.getSession();
     const session = data?.session;
-    if (!session?.access_token) {
-      w?.close();
-      throw new Error("Sign in again to open SoundoVault");
-    }
+    if (!session?.access_token) throw new Error("Sign in again to open SoundoVault");
     const params = new URLSearchParams({
       access_token: session.access_token,
       refresh_token: session.refresh_token,
@@ -881,15 +876,11 @@ async function openSoundoVault() {
       type: 'recovery',
     });
     const url = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
-    if (w) {
-      w.location.href = url;
-    } else {
-      // Fallback if popup was blocked
-      window.open(url, '_blank');
-    }
+    // Navigate current tab — no popup blocker, no hash-stripping.
+    // Artist taps back (or uses SoundoVault's logout) to return to VNC Radio.
+    window.location.href = url;
   } catch (e) {
-    w?.close();
-    alert('DEBUG ERROR: ' + (e.message || "Couldn't open SoundoVault. Try again."));
+    alert(e.message || "Couldn't open SoundoVault. Try again.");
   }
 }
 
