@@ -881,8 +881,6 @@ async function openSoundoVault() {
       type: 'recovery',
     });
     const url = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
-    // DEBUG: show token prefix so we can verify tokens are present
-    alert(`DEBUG: Tokens ready. Email: ${session.user?.email}\nToken: ${session.access_token?.slice(0,20)}...\nWindow open: ${!!w}`);
     if (w) {
       w.location.href = url;
     } else {
