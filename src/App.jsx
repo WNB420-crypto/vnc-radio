@@ -881,7 +881,8 @@ async function openSoundoVault() {
       type: 'recovery',
     });
     const url = `${SOUNDOVAULT_URL}/portal#${params.toString()}`;
-    console.log('[SoundoVault] navigating with existing session tokens');
+    // DEBUG: show token prefix so we can verify tokens are present
+    alert(`DEBUG: Tokens ready. Email: ${session.user?.email}\nToken: ${session.access_token?.slice(0,20)}...\nWindow open: ${!!w}`);
     if (w) {
       w.location.href = url;
     } else {
@@ -890,7 +891,7 @@ async function openSoundoVault() {
     }
   } catch (e) {
     w?.close();
-    alert(e.message || "Couldn't open SoundoVault. Try again.");
+    alert('DEBUG ERROR: ' + (e.message || "Couldn't open SoundoVault. Try again."));
   }
 }
 
