@@ -22,6 +22,50 @@ export function useReveal(dep) {
   }, [dep]);
 }
 
+// Pointer-driven spotlight + subtle 3D tilt for elements marked data-spot (desktop pointers only).
+export function useSpotlight(dep) {
+  useEffect(() => {
+    if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const onMove = e => {
+      const el = e.target.closest?.("[data-spot]");
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.setProperty("--mx", `${x * 100}%`);
+      el.style.setProperty("--my", `${y * 100}%`);
+      if (!reduce && el.hasAttribute("data-tilt")) {
+        el.style.setProperty("--rx", `${(0.5 - y) * 6}deg`);
+        el.style.setProperty("--ry", `${(x - 0.5) * 8}deg`);
+      }
+    };
+    const onLeave = e => {
+      const el = e.target.closest?.("[data-spot]");
+      if (el && !el.contains(e.relatedTarget)) { el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg"); }
+    };
+    document.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("pointerout", onLeave, { passive: true });
+    return () => { document.removeEventListener("pointermove", onMove); document.removeEventListener("pointerout", onLeave); };
+  }, [dep]);
+}
+
+// Writes scroll position to CSS vars (--scroll px, --progress 0..1) for parallax and the progress bar.
+export function useScrollVars() {
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const tick = () => {
+      raf = 0;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      document.documentElement.style.setProperty("--scroll", `${scrollY}px`);
+      document.documentElement.style.setProperty("--progress", max > 0 ? (scrollY / max).toFixed(4) : "0");
+    };
+    const on = () => { if (!raf) raf = requestAnimationFrame(tick); };
+    tick(); addEventListener("scroll", on, { passive: true }); addEventListener("resize", on);
+    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); cancelAnimationFrame(raf); };
+  }, []);
+}
+
 // Split a headline into words that rise in one after another.
 export function StaggerWords({ text, start = 0, step = 70, className = "" }) {
   return text.split(" ").map((w, i) => (
@@ -218,6 +262,37 @@ export const motionCss = `
 /* ---------- listener top bar on phones ---------- */
 @media(max-width:650px){.lf-tagline,.lf-user{display:none}.btn-sm{white-space:nowrap;padding:8px 12px}}
 
+/* ---------- cinematic hero backdrop ---------- */
+.hero-bg{position:absolute;inset:-6% 0 0 0;z-index:0;overflow:hidden;pointer-events:none}
+.hero-bg img{width:100%;height:112%;object-fit:cover;object-position:70% 50%;transform:translateY(calc(var(--scroll,0px) * .28)) scale(1.08);animation:kenburns 22s ease-in-out infinite alternate;filter:saturate(1.08) contrast(1.05)}
+@keyframes kenburns{from{scale:1}to{scale:1.07}}
+.hero-bg::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 75% 45%,transparent 30%,#111114 88%),linear-gradient(to right,#111114 0%,#111114e6 30%,#11111466 58%,transparent 80%),linear-gradient(to top,#111114 2%,transparent 35%)}
+@media(max-width:760px){.hero-bg img{object-position:78% 50%}.hero-bg::after{background:radial-gradient(140% 70% at 80% 30%,transparent 20%,#111114 80%),linear-gradient(to top,#111114 25%,#111114aa 55%,#11111433 100%)}}
+.film-grain{position:fixed;inset:-50%;z-index:9999;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:grain 1.2s steps(6) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,3%)}80%{transform:translate(3%,1%)}100%{transform:translate(0,0)}}
+.scroll-progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:1000;background:linear-gradient(90deg,${ACID},${BRAIN});transform-origin:0 50%;transform:scaleX(var(--progress,0));box-shadow:0 0 12px ${ACID}88;pointer-events:none}
+
+/* ---------- headline line wipe ---------- */
+[data-reveal] h2,[data-reveal].wipe{clip-path:inset(0 0 100% 0);transition:clip-path .9s var(--ease-out) .1s}
+[data-reveal][data-in] h2,[data-reveal][data-in].wipe{clip-path:inset(0 0 -10% 0)}
+
+/* ---------- outline word band (moves with scroll) ---------- */
+.outline-band{overflow:hidden;padding:28px 0 8px;pointer-events:none;user-select:none}
+.outline-band div{white-space:nowrap;font-family:'Barlow Condensed',Impact,sans-serif;font-weight:900;font-style:italic;font-size:clamp(72px,12vw,190px);line-height:.9;letter-spacing:-2px;color:transparent;-webkit-text-stroke:1.5px #f6f3e833;transform:translateX(calc(var(--scroll,0px) * -.35))}
+.outline-band div span{color:transparent;-webkit-text-stroke:1.5px ${ACID}88}
+.outline-band div+div{transform:translateX(calc(-30% + var(--scroll,0px) * .25))}
+
+/* ---------- spotlight + tilt cards ---------- */
+[data-spot]{--mx:50%;--my:50%;--rx:0deg;--ry:0deg}
+[data-tilt],[data-reveal][data-in][data-tilt]{transform:perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));transform-style:preserve-3d;transition:transform .5s var(--ease-out),opacity .7s var(--ease-out),border-color .25s,box-shadow .35s}
+.hero-swap{animation:swapIn .9s var(--ease-out)}
+@keyframes swapIn{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+[data-spot]::before{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:inherit;background:radial-gradient(420px circle at var(--mx) var(--my),${ACID}1f,transparent 45%);opacity:0;transition:opacity .3s}
+[data-spot]:hover::before{opacity:1}
+.card-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;transition:transform 1.2s var(--ease-out),filter .5s}
+[data-spot]:hover .card-art{transform:scale(1.06)}
+.card-art-shade{position:absolute;inset:0;z-index:0;background:linear-gradient(to bottom,#11111400 0%,#11111433 45%,#111114f2 100%)}
+
 /* ---------- artist steps ---------- */
 .artist-steps span{transition:padding .3s var(--ease-out),color .2s}
 .artist-steps span:hover{padding-left:8px}
@@ -225,6 +300,8 @@ export const motionCss = `
 @media(prefers-reduced-motion:reduce){
   [data-reveal]{opacity:1!important;transform:none!important}
   .word-rise{opacity:1!important;transform:none!important}
+  .hero-bg img,.film-grain,.outline-band div{animation:none!important;transform:none!important}
+  [data-reveal] h2,[data-reveal].wipe{clip-path:none!important}
   .ticker-track,.wave-line,.signal-rings span,.spin,.drift,.tick,.sway,.roll,.hero-art-float,.eq i,.is-live-card::after,.on-air i::after{animation:none!important}
 }
 `;

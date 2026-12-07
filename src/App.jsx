@@ -1,9 +1,17 @@
 import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
-import { useReveal, StaggerWords, SignalField, EqBars, StationArt, motionCss } from "./motion.jsx";
+import { useReveal, useSpotlight, useScrollVars, StaggerWords, SignalField, EqBars, StationArt, motionCss } from "./motion.jsx";
 import { supabase } from "./supabase.js";
 const LOGO = "/vnc-radio-logo.png";
 const LOGO_GIF = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_8598851b-0b6b-4b6c-9b38-916724ac8f50.gif";
 const HERO_3D  = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_bf7b41a0-5a00-4a28-9bb6-41459b607653.png";
+// Higgsfield key art (Dec 2026 redesign) — no logos in these; brand logos above are unchanged.
+const HERO_BG  = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261207_014003_9a249246-c2ae-41b1-92f0-64a6de95f557.png";
+const STATION_ART = {
+  hiphop: "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261207_014003_3e5d5191-1f4c-41c3-9623-b32779c45e7b.png",
+  trap:   "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261207_014004_7bb9f9f7-5020-4228-8b6b-96412b501faf.png",
+  rnb:    "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261207_014004_ab2ec1f2-5214-497a-b748-17109fe88f83.png",
+  gospel: "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261207_014004_3a15fc36-6c10-49d4-ab41-dc69b3c01287.png",
+};
 const BG_TEX   = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125221_af94d147-c335-4b95-9f41-43fd7b7786e0.png";
 
 
@@ -1165,6 +1173,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
     notify(favorites.includes(id)?"Removed from favorites":"Added to favorites ⭐");
   };
   useReveal(filter);
+  useSpotlight(filter);
   const filtered = filter==="all"?STATIONS:filter==="favs"?STATIONS.filter(s=>favorites.includes(s.id)):STATIONS;
   const playingStation = STATIONS.find(s=>s.id===playing);
 
@@ -1175,7 +1184,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
     return (
       <div
         className={`station-card-v2${isPlaying ? " is-live-card" : ""}`}
-        data-reveal
+        data-reveal data-spot data-tilt
         onClick={() => { setHeroStation(s); tuneIn(s.id); }}
         style={{
           "--i": i % 3,
@@ -1189,12 +1198,16 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
         }}
       >
         {/* Poster art tinted background — full card */}
-        <img src={s.poster} alt="" aria-hidden="true" style={{
-          position:"absolute", inset:0, width:"100%", height:"100%",
-          objectFit:"cover", objectPosition:"center",
-          filter:"brightness(0.25) saturate(0.6)",
-          transition:"filter .4s",
-        }}/>
+        {STATION_ART[s.mount] ? (
+          <><img className="card-art" src={STATION_ART[s.mount]} alt="" aria-hidden="true" loading="lazy" decoding="async" style={{ filter: isPlaying ? "brightness(0.85)" : "brightness(0.6)" }}/><div className="card-art-shade"/></>
+        ) : (
+          <img src={s.poster} alt="" aria-hidden="true" style={{
+            position:"absolute", inset:0, width:"100%", height:"100%",
+            objectFit:"cover", objectPosition:"center",
+            filter:"brightness(0.25) saturate(0.6)",
+            transition:"filter .4s",
+          }}/>
+        )}
         {/* Colored top accent bar */}
         <div style={{ position:"absolute", top:0, left:0, right:0, height:3, background: s.color==="amber"||s.color==="purple" ? T.brain : T.acid, zIndex:2 }}/>
 
@@ -1321,9 +1334,11 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
       {heroStation && (
         <div style={{ position:"relative", height:"clamp(360px, 50vw, 520px)", overflow:"hidden" }}>
           <img
-            src={heroStation.poster}
+            key={heroStation.id}
+            className="hero-swap"
+            src={STATION_ART[heroStation.mount] || heroStation.poster}
             alt={heroStation.name}
-            style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", objectPosition:"center top", filter:"brightness(0.5)" }}
+            style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", objectPosition:"center", filter: STATION_ART[heroStation.mount] ? "brightness(0.7)" : "brightness(0.5)" }}
           />
           {/* editorial scan-line texture */}
           <div style={{ position:"absolute", inset:0, backgroundImage:"repeating-linear-gradient(0deg, transparent, transparent 2px, #00000018 2px, #00000018 4px)", pointerEvents:"none" }}/>
@@ -1452,6 +1467,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
 function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterListener, onRegisterArtist }) {
   const [mode, setMode] = useState("home"); // home | admin | listener-login | listener-reg | artist-login | artist-reg | artist-reset
   useReveal(mode);
+  useSpotlight(mode);
   const [form, setForm] = useState({ user:"", pass:"", name:"", email:"", artistName:"", genre:"", label:"", confirm:"" });
   const [err, setErr] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -1512,10 +1528,9 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
       <header className="brand-nav"><a href="#" className="brand-word"><img src={LOGO_GIF} alt=""/>VNC RADIO<span className="brand-dot">®</span></a><nav><a href="#stations">The stations</a><a href="#artists">For artists</a><button className="btn btn-ghost" onClick={()=>setMode("listener-login")}>Sign in ↗</button></nav></header>
       <main>
         <section className="hero-live" style={{position:"relative",minHeight:"clamp(560px,80vh,800px)",display:"flex",alignItems:"stretch",overflow:"hidden"}}>
-          {/* BG texture layer */}
-          <div style={{position:"absolute",inset:0,backgroundImage:`url(${BG_TEX})`,backgroundSize:"380px",opacity:.18,pointerEvents:"none",zIndex:0}}/>
+          {/* Cinematic backdrop (Higgsfield) with parallax + slow push */}
+          <div className="hero-bg" aria-hidden="true"><img src={HERO_BG} alt="" fetchpriority="high" decoding="async"/></div>
           {/* Dark gradient — heavy left-to-right, covers 65% solid on mobile */}
-          <div style={{position:"absolute",inset:0,background:"linear-gradient(to right, #111114 0%, #111114 55%, #111114bb 70%, #11111400 90%)",zIndex:1}}/>
           <SignalField/>
           {/* Copy — left side */}
           <div style={{position:"relative",zIndex:10,flex:"0 0 55%",display:"flex",flexDirection:"column",justifyContent:"center",padding:"clamp(40px,6vw,90px) clamp(24px,5%,80px)"}}>
@@ -1539,16 +1554,18 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
           <div style={{position:"absolute",bottom:0,left:0,right:0,height:120,background:"linear-gradient(to top, #111114, transparent)",zIndex:3,pointerEvents:"none"}}/>
         </section>
         <div className="brand-ticker" aria-hidden="true">{[0,1].map(k=><div key={k} className="ticker-track">{["TURN IT UP.","✦","STAY ON THE FREQUENCY.","✦","VNC RADIO.","✦","INDEPENDENT SOUND.","✦"].map((w,j)=><span key={j}>{w}</span>)}</div>)}</div>
+        <div className="outline-band" aria-hidden="true"><div>STAY ON THE <span>FREQUENCY</span> — STAY ON THE <span>FREQUENCY</span> —</div><div>SOUND THAT STAYS ON YOUR MIND — SOUND THAT STAYS ON YOUR MIND —</div></div>
         <section className="brand-section" id="stations"><div className="section-heading" data-reveal><div><div className="eyebrow">THE NETWORK / STATION PREVIEW</div><h2>FIND YOUR FREQUENCY<span>.</span></h2></div><button className="text-link" onClick={()=>onListenerLogin(null,null)}>Explore all stations ↗</button></div><div className="station-preview">{STATIONS.slice(0,3).map((s,i)=>(
-  <button key={s.id} data-reveal onClick={()=>onListenerLogin(null,null)} style={{"--i":i,
+  <button key={s.id} data-reveal data-spot data-tilt onClick={()=>onListenerLogin(null,null)} style={{"--i":i,
     position:"relative",background:"#1b1b1e",border:"1px solid #333338",borderRadius:20,
     overflow:"hidden",cursor:"pointer",textAlign:"left",padding:0,minHeight:340,
     display:"flex",flexDirection:"column",transition:"all .2s",
   }}
-  onMouseEnter={e=>{e.currentTarget.style.borderColor="#C7FF3D";e.currentTarget.style.transform="translateY(-4px)"}}
-  onMouseLeave={e=>{e.currentTarget.style.borderColor="#333338";e.currentTarget.style.transform="translateY(0)"}}>
+>
     {/* Poster as dim background */}
-    <img src={s.poster} alt="" aria-hidden="true" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",filter:"brightness(0.18) saturate(0.4)"}}/>
+    {STATION_ART[s.mount]
+      ? <><img className="card-art" src={STATION_ART[s.mount]} alt="" aria-hidden="true" loading="lazy" decoding="async"/><div className="card-art-shade"/></>
+      : <img src={s.poster} alt="" aria-hidden="true" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",filter:"brightness(0.18) saturate(0.4)"}}/>}
     {/* Accent top bar */}
     <div style={{position:"absolute",top:0,left:0,right:0,height:3,background:i===1?"#F08AB8":"#C7FF3D"}}/>
     {/* Avatar portrait fills upper 65% */}
@@ -2575,6 +2592,7 @@ export default function App() {
   };
 
   // Store admin creds in state for re-use in approve/reject calls
+  useScrollVars();
   const [adminCreds, setAdminCreds] = useState(() => { try { const s = sessionStorage.getItem('adminCreds'); return s ? JSON.parse(s) : null; } catch { return null; } });
 
   // Fetch all users for admin — server-side, bypasses RLS
@@ -2735,6 +2753,8 @@ export default function App() {
   return (
     <>
       <style>{css + motionCss}</style>
+      <div className="scroll-progress" aria-hidden="true"/>
+      <div className="film-grain" aria-hidden="true"/>
       {notif && <Notification msg={notif} onDone={() => setNotif(null)}/>}
       {view==="auth" && (
         <AuthScreen
