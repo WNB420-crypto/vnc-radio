@@ -336,7 +336,7 @@ function ProgressBar({ val, max, color=T.red }) {
 // ============================================================
 // AI ASSISTANT
 // ============================================================
-function AIHelper() {
+function AIHelper({ adminCreds }) {
   const [messages, setMessages] = useState([
     { role:"assistant", text:"Hey! I'm your VNC Radio AI assistant. I can help you craft social media campaigns, pitch ad partnerships, write station bios, or draft outreach to brands. What do you need?" }
   ]);
@@ -355,7 +355,7 @@ function AIHelper() {
       const res = await fetch("/api/ai-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: updatedMessages }),
+        body: JSON.stringify({ messages: updatedMessages, adminUser: adminCreds?.user, adminPass: adminCreds?.pass }),
       });
       const data = await res.json();
       setMessages(prev => [...prev, { role:"assistant", text: data.reply || "Sorry, I couldn't get a response right now." }]);
@@ -363,7 +363,7 @@ function AIHelper() {
       setMessages(prev => [...prev, { role:"assistant", text:"Connection error. Please try again." }]);
     }
     setLoading(false);
-  }, [input, loading, messages]);
+  }, [input, loading, messages, adminCreds]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior:"smooth" }); }, [messages]);
 
@@ -807,7 +807,7 @@ function AdminDashboard({ onLogout, notify, users, adminCreds, onRefreshUsers })
       case "artists": return <ArtistPortal notify={notify} users={users} adminCreds={adminCreds} onRefreshUsers={onRefreshUsers}/>;
       case "ads": return <AdManager notify={notify}/>;
       case "support": return <Support notify={notify}/>;
-      case "ai": return <AIHelper/>;
+      case "ai": return <AIHelper adminCreds={adminCreds}/>;
       default: return null;
     }
   };

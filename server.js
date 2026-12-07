@@ -32,6 +32,9 @@ const mime = {
   '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.webm': 'video/webm',
 };
 
+const AI_HOURLY_LIMIT = Number(process.env.AI_HOURLY_LIMIT || 60);
+const aiHits = new Map();
+
 function jsonRes(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify(data));
@@ -546,7 +549,18 @@ http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/ai-chat') {
     try {
       if (!ANTHROPIC_API_KEY) { jsonRes(res, 500, { error: 'AI not configured' }); return; }
-      const { messages } = await readBodyJson(req);
+      const { messages: rawMessages, adminUser, adminPass } = await readBodyJson(req);
+      // Admin-only: the assistant lives in the admin dashboard, and every call costs API money.
+      if (adminUser !== ADMIN_USER || adminPass !== ADMIN_PASS) { jsonRes(res, 401, { error: 'Unauthorized' }); return; }
+      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const now = Date.now(), hits = (aiHits.get(ip) || []).filter(t => now - t < 60 * 60 * 1000);
+      if (hits.length >= AI_HOURLY_LIMIT) { jsonRes(res, 429, { error: 'Hourly AI limit reached. Try again later.' }); return; }
+      hits.push(now); aiHits.set(ip, hits);
+      if (!Array.isArray(rawMessages) || !rawMessages.length) { jsonRes(res, 400, { error: 'messages required' }); return; }
+      // Keep only the last 20 turns, 4,000 characters each, so one call can't run up a big bill.
+      const messages = rawMessages.slice(-20).map(m => ({ role: m && m.role, text: String((m && m.text) || '').slice(0, 4000) }));
+      while (messages.length && messages[0].role !== 'user') messages.shift();
+      if (!messages.length) { jsonRes(res, 400, { error: 'messages required' }); return; }
 
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
