@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
+import { useReveal, StaggerWords, SignalField, EqBars, StationArt, motionCss } from "./motion.jsx";
 import { supabase } from "./supabase.js";
 const LOGO = "/vnc-radio-logo.png";
 const LOGO_GIF = "https://d8j0ntlcm91z4.cloudfront.net/user_3JQfpSXI6PJEecC1VRyCoyO60tj/hf_20261128_125220_8598851b-0b6b-4b6c-9b38-916724ac8f50.gif";
@@ -115,8 +116,6 @@ const css = `
 // Format for Zeno.fm:  https://stream.zeno.fm/YOUR_STREAM_ID
 // Format for Shoutcast: http://your-host:PORT/stream
 // Icecast server: https://vnc-icecast-production.up.railway.app
-// Source password (for BUTT/Liquidsoap): vnc_source_2024
-// Admin panel: https://vnc-icecast-production.up.railway.app/admin (admin / vnc_admin_2024)
 // Each mountpoint must be created by connecting a source (e.g. BUTT) on that path
 const STREAM_URLS = {
   1: "https://vnc-icecast-production.up.railway.app/hiphop",   // VNC Hot 97
@@ -1165,17 +1164,21 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
     setFavorites(prev => prev.includes(id)?prev.filter(f=>f!==id):[...prev,id]);
     notify(favorites.includes(id)?"Removed from favorites":"Added to favorites ⭐");
   };
+  useReveal(filter);
   const filtered = filter==="all"?STATIONS:filter==="favs"?STATIONS.filter(s=>favorites.includes(s.id)):STATIONS;
   const playingStation = STATIONS.find(s=>s.id===playing);
 
   // ── Poster card: full-bleed AI artwork with editorial overlay ──
-  const PosterCard = ({ s }) => {
+  const PosterCard = ({ s, i = 0 }) => {
     const isPlaying = playing === s.id;
     const isFav = favorites.includes(s.id);
     return (
       <div
+        className={`station-card-v2${isPlaying ? " is-live-card" : ""}`}
+        data-reveal
         onClick={() => { setHeroStation(s); tuneIn(s.id); }}
         style={{
+          "--i": i % 3,
           position:"relative", borderRadius:20, overflow:"hidden", cursor:"pointer",
           border: isPlaying ? `2px solid ${T.acid}` : `1px solid ${T.border}`,
           boxShadow: isPlaying ? `0 0 40px ${T.acid}40, 0 4px 24px #000a` : "0 2px 12px #0006",
@@ -1197,6 +1200,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
 
         {/* Avatar — dominant visual, upper 60% of card */}
         <div style={{ position:"relative", flex:1, minHeight:220, overflow:"hidden", zIndex:1 }}>
+          <StationArt mount={s.mount} accent={s.color==="amber"||s.color==="purple" ? T.brain : T.acid}/>
           {s.avatar ? (
             <img src={s.avatar} alt={s.name} style={{
               position:"absolute", bottom:0, left:"50%", transform:"translateX(-50%)",
@@ -1214,7 +1218,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
           <div style={{ position:"absolute", top:12, left:12, right:12, display:"flex", justifyContent:"space-between", alignItems:"flex-start", zIndex:3 }}>
             {isPlaying ? (
               <div style={{ background:T.acid, color:T.black, fontSize:9, fontWeight:800, letterSpacing:2, padding:"4px 10px", borderRadius:30, display:"flex", gap:5, alignItems:"center" }}>
-                <span className="pulse" style={{ width:5, height:5, borderRadius:"50%", background:T.black, display:"inline-block" }}/> ON AIR
+                <EqBars bars={4} height={9} color={T.black} playing={!buffering}/> ON AIR
               </div>
             ) : (
               <span style={{ background:"#000000bb", border:`1px solid ${T.border}`, color:T.chrome, fontSize:9, fontWeight:700, letterSpacing:2, padding:"4px 10px", borderRadius:30, textTransform:"uppercase" }}>{s.genre}</span>
@@ -1279,11 +1283,11 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
             <img src={LOGO_GIF} alt="VNC Radio" style={{ width:48, height:48, objectFit:"contain", borderRadius:8 }}/>
             <div>
               <div style={{ fontFamily:"'Barlow Condensed',sans-serif", fontWeight:900, fontSize:18, letterSpacing:1.5, lineHeight:1 }}>VNC RADIO</div>
-              <div style={{ fontSize:8, color:T.chrome, letterSpacing:3 }}>SOUND THAT STAYS ON YOUR MIND.</div>
+              <div className="lf-tagline" style={{ fontSize:8, color:T.chrome, letterSpacing:3 }}>SOUND THAT STAYS ON YOUR MIND.</div>
             </div>
           </div>
-          <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
-            {currentUser && <span style={{ fontSize:12, color:T.chrome }}>👤 {currentUser.name}</span>}
+          <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"nowrap" }}>
+            {currentUser && <span className="lf-user" style={{ fontSize:12, color:T.chrome }}>👤 {currentUser.name}</span>}
             {subscribed
               ? <span className="tag tag-sub">👑 PRO</span>
               : <button className="btn btn-amber btn-sm" onClick={() => setShowSub(true)}>Go Pro $9.99</button>
@@ -1349,7 +1353,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
           {/* Station count badge */}
           <div style={{ position:"absolute", top:20, right:20, display:"flex", alignItems:"center", gap:8 }}>
             <span className="pulse" style={{ width:8, height:8, borderRadius:"50%", background:T.acid, display:"inline-block" }}/>
-            <span style={{ fontSize:10, color:T.acid, letterSpacing:2, fontWeight:700 }}>6 STATIONS LIVE</span>
+            <span style={{ fontSize:10, color:T.acid, letterSpacing:2, fontWeight:700 }}>6 STATIONS ON THE DIAL</span>
           </div>
         </div>
       )}
@@ -1386,7 +1390,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
           gridTemplateColumns:"repeat(auto-fill, minmax(280px, 1fr))",
           gap:20,
         }}>
-          {filtered.map(s => <PosterCard key={s.id} s={s}/>)}
+          {filtered.map((s, i) => <Fragment key={s.id}>{PosterCard({ s, i })}</Fragment>)}
         </div>
 
         {filtered.length === 0 && (
@@ -1447,6 +1451,7 @@ function ListenerFrontend({ onBack, notify, currentUser, onSubscribe, playerStat
 // ============================================================
 function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterListener, onRegisterArtist }) {
   const [mode, setMode] = useState("home"); // home | admin | listener-login | listener-reg | artist-login | artist-reg | artist-reset
+  useReveal(mode);
   const [form, setForm] = useState({ user:"", pass:"", name:"", email:"", artistName:"", genre:"", label:"", confirm:"" });
   const [err, setErr] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -1506,17 +1511,19 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
     <div className="brand-home" style={{backgroundImage:`url(${BG_TEX})`,backgroundSize:"400px",backgroundRepeat:"repeat",backgroundBlendMode:"overlay"}}>
       <header className="brand-nav"><a href="#" className="brand-word"><img src={LOGO_GIF} alt=""/>VNC RADIO<span className="brand-dot">®</span></a><nav><a href="#stations">The stations</a><a href="#artists">For artists</a><button className="btn btn-ghost" onClick={()=>setMode("listener-login")}>Sign in ↗</button></nav></header>
       <main>
-        <section style={{position:"relative",minHeight:"clamp(560px,80vh,800px)",display:"flex",alignItems:"stretch",overflow:"hidden"}}>
+        <section className="hero-live" style={{position:"relative",minHeight:"clamp(560px,80vh,800px)",display:"flex",alignItems:"stretch",overflow:"hidden"}}>
           {/* BG texture layer */}
           <div style={{position:"absolute",inset:0,backgroundImage:`url(${BG_TEX})`,backgroundSize:"380px",opacity:.18,pointerEvents:"none",zIndex:0}}/>
           {/* Dark gradient — heavy left-to-right, covers 65% solid on mobile */}
           <div style={{position:"absolute",inset:0,background:"linear-gradient(to right, #111114 0%, #111114 55%, #111114bb 70%, #11111400 90%)",zIndex:1}}/>
+          <SignalField/>
           {/* Copy — left side */}
           <div style={{position:"relative",zIndex:10,flex:"0 0 55%",display:"flex",flexDirection:"column",justifyContent:"center",padding:"clamp(40px,6vw,90px) clamp(24px,5%,80px)"}}>
             {/* Text backdrop for legibility on small screens */}
             <div style={{position:"absolute",inset:"-20px -10px",background:"linear-gradient(to right,#111114f5 0%,#111114d0 70%,transparent 100%)",borderRadius:0,pointerEvents:"none",zIndex:-1}}/>
             <div className="eyebrow" style={{display:"flex",alignItems:"center",gap:10,marginBottom:24}}><span style={{width:6,height:6,background:"#C7FF3D",borderRadius:"50%",display:"inline-block"}}/> INDEPENDENT SOUND. UNLIMITED MINDSET.</div>
-            <h1 style={{fontFamily:"’Barlow Condensed’,Impact,sans-serif",fontSize:"clamp(64px,8.5vw,120px)",fontWeight:900,lineHeight:.87,letterSpacing:"-2px",margin:"0 0 24px",textShadow:"0 2px 20px #000, 0 0 40px #000"}}>SOUND THAT<br/>STAYS ON<br/>YOUR <em>MIND.</em></h1>
+            <div style={{marginBottom:18}}><span className="on-air"><i/>LIVE RADIO · 24/7</span></div>
+            <h1 aria-label="Sound that stays on your mind." style={{fontFamily:"'Barlow Condensed',Impact,sans-serif",fontSize:"clamp(64px,8.5vw,120px)",fontWeight:900,lineHeight:.87,letterSpacing:"-2px",margin:"0 0 24px",textShadow:"0 2px 20px #000, 0 0 40px #000"}}><span aria-hidden="true"><StaggerWords text="SOUND THAT" start={80}/><br/><StaggerWords text="STAYS ON" start={240}/><br/><StaggerWords text="YOUR" start={400}/><em className="word-rise" style={{"--d":"520ms"}}>MIND.</em></span></h1>
             <p style={{fontSize:14,maxWidth:380,color:"#d0d0d5",margin:"0 0 32px",lineHeight:1.7,textShadow:"0 1px 8px #000"}}>Your next favorite sound is out there. Find your frequency. Bring your music. Make some noise.</p>
             <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
               <button className="btn btn-red" onClick={()=>onListenerLogin(null,null)}>Explore stations <span style={{marginLeft:12}}>↗</span></button>
@@ -1526,14 +1533,14 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
           </div>
           {/* 3D render — right side, bleeding off edge, behind copy */}
           <div style={{position:"absolute",right:"-4%",top:0,bottom:0,width:"62%",zIndex:2,display:"flex",alignItems:"flex-end",justifyContent:"flex-end"}}>
-            <img src={HERO_3D} alt="VNC Radio 3D render" style={{height:"105%",maxHeight:860,objectFit:"contain",objectPosition:"bottom right",filter:"drop-shadow(-40px 0 60px #C7FF3D18)"}}/>
+            <img src={HERO_3D} alt="VNC Radio 3D render" className="hero-art-float" style={{height:"105%",maxHeight:860,objectFit:"contain",objectPosition:"bottom right",filter:"drop-shadow(-40px 0 60px #C7FF3D18)"}}/>
           </div>
           {/* Bottom fade to black */}
           <div style={{position:"absolute",bottom:0,left:0,right:0,height:120,background:"linear-gradient(to top, #111114, transparent)",zIndex:3,pointerEvents:"none"}}/>
         </section>
-        <div className="brand-ticker" aria-hidden="true">TURN IT UP. <span>✦</span> STAY ON THE FREQUENCY. <span>✦</span> VNC RADIO. <span>✦</span> TURN IT UP. <span>✦</span> STAY ON THE FREQUENCY.</div>
-        <section className="brand-section" id="stations"><div className="section-heading"><div><div className="eyebrow">THE NETWORK / STATION PREVIEW</div><h2>FIND YOUR FREQUENCY<span>.</span></h2></div><button className="text-link" onClick={()=>onListenerLogin(null,null)}>Explore all stations ↗</button></div><div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:20}}>{STATIONS.slice(0,3).map((s,i)=>(
-  <button key={s.id} onClick={()=>onListenerLogin(null,null)} style={{
+        <div className="brand-ticker" aria-hidden="true">{[0,1].map(k=><div key={k} className="ticker-track">{["TURN IT UP.","✦","STAY ON THE FREQUENCY.","✦","VNC RADIO.","✦","INDEPENDENT SOUND.","✦"].map((w,j)=><span key={j}>{w}</span>)}</div>)}</div>
+        <section className="brand-section" id="stations"><div className="section-heading" data-reveal><div><div className="eyebrow">THE NETWORK / STATION PREVIEW</div><h2>FIND YOUR FREQUENCY<span>.</span></h2></div><button className="text-link" onClick={()=>onListenerLogin(null,null)}>Explore all stations ↗</button></div><div className="station-preview">{STATIONS.slice(0,3).map((s,i)=>(
+  <button key={s.id} data-reveal onClick={()=>onListenerLogin(null,null)} style={{"--i":i,
     position:"relative",background:"#1b1b1e",border:"1px solid #333338",borderRadius:20,
     overflow:"hidden",cursor:"pointer",textAlign:"left",padding:0,minHeight:340,
     display:"flex",flexDirection:"column",transition:"all .2s",
@@ -1546,6 +1553,7 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
     <div style={{position:"absolute",top:0,left:0,right:0,height:3,background:i===1?"#F08AB8":"#C7FF3D"}}/>
     {/* Avatar portrait fills upper 65% */}
     <div style={{position:"relative",flex:"0 0 65%",minHeight:200,overflow:"hidden"}}>
+      <StationArt mount={s.mount} accent={i===1?"#F08AB8":"#C7FF3D"}/>
       {s.avatar&&<img src={s.avatar} alt={s.name} style={{position:"absolute",bottom:0,left:"50%",transform:"translateX(-50%)",height:"115%",objectFit:"contain",objectPosition:"bottom",filter:"drop-shadow(0 8px 24px #000c)"}}/>}
       {/* Channel badge */}
       <div style={{position:"absolute",top:14,left:14,background:"#000000bb",border:"1px solid #333",borderRadius:30,padding:"3px 10px",fontSize:9,letterSpacing:2,color:"#C7FF3D",fontWeight:700}}>CH / 0{s.id}</div>
@@ -1559,8 +1567,8 @@ function AuthScreen({ onAdminLogin, onListenerLogin, onArtistLogin, onRegisterLi
     </div>
   </button>
 ))}</div></section>
-        <section className="artist-feature" id="artists"><div className="artist-poster"><img src={HERO_3D} alt="VNC Radio campaign: sound that stays on your mind"/></div><div className="artist-copy"><div className="eyebrow">FOR THE ONES MAKING THE SOUND</div><h2>YOUR MUSIC.<br/>YOUR NEXT<br/><em>MOVE.</em></h2><p>Bring your strongest track and your own point of view. Explore the VNC artist portal and take the next step in your release strategy.</p><div className="artist-steps"><span>01 <b>Create your artist profile</b></span><span>02 <b>Explore your music dashboard</b></span><span>03 <b>Get ready for your next release</b></span></div><button className="btn btn-red" onClick={()=>setMode("artist-reg")}>Join as an artist ↗</button><button className="text-link" onClick={()=>setMode("artist-login")}>Artist sign in</button></div></section>
-      </main><footer className="brand-footer"><div className="brand-word">VNC RADIO<span className="brand-dot">®</span></div><p>SOUND THAT STAYS ON YOUR MIND.</p><a className="text-link" href="/vnc-radio-source.zip" download>Download redesign source ↓</a><button className="text-link" onClick={()=>setMode("admin")}>Admin login ↗</button></footer>
+        <section className="artist-feature" id="artists" data-reveal><div className="artist-poster"><img src={HERO_3D} alt="VNC Radio campaign: sound that stays on your mind"/></div><div className="artist-copy"><div className="eyebrow">FOR THE ONES MAKING THE SOUND</div><h2>YOUR MUSIC.<br/>YOUR NEXT<br/><em>MOVE.</em></h2><p>Bring your strongest track and your own point of view. Explore the VNC artist portal and take the next step in your release strategy.</p><div className="artist-steps"><span>01 <b>Create your artist profile</b></span><span>02 <b>Explore your music dashboard</b></span><span>03 <b>Get ready for your next release</b></span></div><button className="btn btn-red" onClick={()=>setMode("artist-reg")}>Join as an artist ↗</button><button className="text-link" onClick={()=>setMode("artist-login")}>Artist sign in</button></div></section>
+      </main><footer className="brand-footer"><div className="brand-word">VNC RADIO<span className="brand-dot">®</span></div><p>SOUND THAT STAYS ON YOUR MIND.</p><button className="text-link" onClick={()=>setMode("admin")}>Admin login ↗</button></footer>
     </div>
   );
 
@@ -2726,7 +2734,7 @@ export default function App() {
 
   return (
     <>
-      <style>{css}</style>
+      <style>{css + motionCss}</style>
       {notif && <Notification msg={notif} onDone={() => setNotif(null)}/>}
       {view==="auth" && (
         <AuthScreen
@@ -2743,7 +2751,7 @@ export default function App() {
 
       {/* ── PERSISTENT NOW PLAYING DOCK — survives all view changes ── */}
       {dockPlaying && (
-        <div style={{
+        <div className="np-dock" style={{
           position:"fixed", bottom:20, left:"50%", transform:"translateX(-50%)",
           zIndex:300,
           width:"calc(100% - 32px)", maxWidth:680,
@@ -2782,7 +2790,7 @@ export default function App() {
             )}
           </div>
           {/* Waveform */}
-          {!dockBuffering && <Waveform bars={8} height={18}/>}
+          {!dockBuffering && <EqBars bars={6} height={18}/>}
           {/* Volume knob */}
           <input type="range" min={0} max={1} step={0.02} value={dockVolume}
             onChange={e => setPlayerState(ps => ({ ...ps, volume: parseFloat(e.target.value) }))}
@@ -2798,7 +2806,7 @@ export default function App() {
               const shareText = trackInfo
                 ? `🎵 ${trackInfo} on ${stationName}`
                 : `🎵 Tuned into ${stationName} on VNC Radio`;
-              const shareUrl = "https://vnc-radio-app-production.up.railway.app/";
+              const shareUrl = "https://www.vncradio.media/";
 
               // Try to generate a branded story card and share as image file
               // (iOS share sheet will show Instagram Stories as a destination)
@@ -2825,7 +2833,7 @@ export default function App() {
                 navigator.clipboard?.writeText(shareUrl).then(() => {
                   notify("Link copied!", "success");
                 }).catch(() => {
-                  notify("vnc-radio-app-production.up.railway.app", "info");
+                  notify("www.vncradio.media", "info");
                 });
               }
             }}
