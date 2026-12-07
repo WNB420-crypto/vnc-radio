@@ -484,21 +484,23 @@ http.createServer(async (req, res) => {
   // ── 7d. RESET ALL USER PASSWORDS (admin only) ──────────────────────────────
   if (req.method === 'POST' && pathname === '/api/admin-reset-passwords') {
     try {
-      const { adminUser, adminPass, newPassword } = await readBodyJson(req);
+      const { adminUser, adminPass } = await readBodyJson(req);
       if (adminUser !== ADMIN_USER || adminPass !== ADMIN_PASS) {
         jsonRes(res, 401, { error: 'Unauthorized' }); return;
       }
       if (!supabaseAdmin) { jsonRes(res, 500, { error: 'DB not configured' }); return; }
+      // Each account gets its own random temporary password (never a shared one), shown only to the admin.
       // List all auth users and reset their password + set must_change_password flag
       const { data: { users }, error: listErr } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
       if (listErr) { jsonRes(res, 500, { error: listErr.message }); return; }
       const results = [];
       for (const u of users) {
+        const tempPassword = require('crypto').randomBytes(9).toString('base64url');
         const { error: upErr } = await supabaseAdmin.auth.admin.updateUserById(u.id, {
-          password: newPassword,
+          password: tempPassword,
           user_metadata: { ...u.user_metadata, must_change_password: true },
         });
-        results.push({ email: u.email, ok: !upErr, err: upErr?.message });
+        results.push({ email: u.email, ok: !upErr, err: upErr?.message, tempPassword: upErr ? undefined : tempPassword });
       }
       const failed = results.filter(r => !r.ok);
       jsonRes(res, 200, { total: results.length, failed: failed.length, results });

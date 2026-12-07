@@ -407,13 +407,13 @@ function AdminOverview({ users, adminCreds }) {
   const [resetResult, setResetResult] = useState(null);
 
   async function resetAllPasswords() {
-    if (!window.confirm("Reset ALL user passwords to 'vncradio'? They'll be prompted to change it on next login.")) return;
+    if (!window.confirm("Reset ALL user passwords? Each account gets its own random temporary password, shown here once. Send each one privately; users must set a new password when they log in.")) return;
     setResetting(true); setResetResult(null);
     try {
       const res = await fetch("/api/admin-reset-passwords", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adminUser: adminCreds?.user, adminPass: adminCreds?.pass, newPassword: "vncradio" })
+        body: JSON.stringify({ adminUser: adminCreds?.user, adminPass: adminCreds?.pass })
       });
       const j = await res.json().catch(() => ({}));
       setResetResult(j);
@@ -438,7 +438,7 @@ function AdminOverview({ users, adminCreds }) {
         <div className="flex sb wrap gap8" style={{ alignItems:"center" }}>
           <div>
             <div style={{ fontWeight:700, fontSize:14, marginBottom:2 }}>🔐 Password Reset Tool</div>
-            <div style={{ fontSize:12, color:T.chrome }}>Reset all user passwords to "vncradio" — they'll be forced to set a new one on next login.</div>
+            <div style={{ fontSize:12, color:T.chrome }}>Give every account its own random temporary password. Users must set a new one on next login.</div>
           </div>
           <button className="btn btn-amber" onClick={resetAllPasswords} disabled={resetting} style={{ whiteSpace:"nowrap" }}>
             {resetting ? "Resetting…" : "Reset All Passwords"}
@@ -448,7 +448,20 @@ function AdminOverview({ users, adminCreds }) {
           <div style={{ marginTop:12, padding:"10px 14px", borderRadius:6, background: resetResult.error ? "#ff444422" : T.acid + "22", border: `1px solid ${resetResult.error ? "#ff4444" : T.acid}44`, fontSize:13 }}>
             {resetResult.error
               ? `❌ Error: ${resetResult.error}`
-              : `✅ Done — ${resetResult.total} accounts reset, ${resetResult.failed} failed.`}
+              : `✅ Done — ${resetResult.total} accounts reset, ${resetResult.failed} failed. Copy these now; they won't be shown again.`}
+            {!resetResult.error && (resetResult.results || []).filter(r => r.ok).length > 0 && (
+              <div style={{ marginTop:10, maxHeight:240, overflowY:"auto", display:"flex", flexDirection:"column", gap:6 }}>
+                {resetResult.results.filter(r => r.ok).map(r => (
+                  <div key={r.email} className="flex sb gap8" style={{ alignItems:"center", fontSize:12 }}>
+                    <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0 }}>{r.email}</span>
+                    <span className="flex gap8" style={{ alignItems:"center", flex:"none" }}>
+                      <code style={{ fontFamily:"monospace" }}>{r.tempPassword}</code>
+                      <button className="btn" style={{ padding:"2px 8px", fontSize:11 }} onClick={() => { try { navigator.clipboard.writeText(r.tempPassword); } catch {} }}>Copy</button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
